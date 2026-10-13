@@ -1,5 +1,20 @@
 # Version history
 
+## 0.7.3 — First live end-to-end runs; checkout record on the site's in-page route · 13 October 2026
+
+### Live evidence (v0.7.2, the user's own runs, timing exports)
+- Two runs on train 772, SNIGDHA (5 tickets on the card), 4 seats, full count (close rows on in the panel the user showed). Both selected **GHA-53, GHA-52, GHA-51, GHA-54** in one coach (one geometric pair, all within two neighbouring rows), verified the selection and pressed **Continue Purchase** once. The tab then showed the site's checkout route (`/booking/train/trip-info`) with its OTP **Verification** step. Ticket issue and payment are the user's and are not part of this evidence.
+  - Run 1 (seat map already open): Continue dispatched **864 ms** after Run. The four seat acknowledgements took 196, 218, 194 and 196 ms; extension computing was 20 ms in total.
+  - Run 2 (Auto Retry attempt 2, page opened by the run): the site's train list appeared after **8104 ms**. From there to Continue took **1435 ms**: Book Now to seat map 452 ms, switching coach GA → GHA 93 ms, four seat acknowledgements 178–270 ms each.
+
+### Fixed
+- **N11:** on the live site Continue Purchase does not load a new page. The single-page app moves the same document to `/booking/train/trip-info` with `history.pushState`. `sender.url` keeps the document's first URL (measured in Chromium: `/booking/train/search`, while `sender.tab.url` is the checkout route), so the background refused the checkout claim. The runs ended as `continue_dispatched` with no handoff record, no success alert and no checkout timing line, although the panel showed the checkout. The claim now carries the page's route. The background accepts it only from the document that dispatched Continue (`documentId`), with the tab itself on the checkout route; any other document or route is refused as before.
+
+### Validation
+- 196 automated tests (new: same-document checkout claim accepted only from the dispatching document; fails on 0.7.2).
+- Real Chromium, mock with an in-page (pushState) checkout route: 0.7.2 left the record at `continue_dispatched`; 0.7.3 records `handoff` (2769 ms). A full page load to checkout still gives `handoff`. Packaged ZIP: normal 1404 ms, stale counts 2142 ms, busy page 1479 ms; late-opening cards, two empty searches and an in-page checkout together reached checkout in 9677 ms with `handoff`.
+- Not established: the checkout card reading seats from the live Journey Details. On the live OTP step it said "seat এখনো পড়া যায়নি"; the details may render only after OTP.
+
 ## 0.7.2 — Fix: Book Now inside a train card that is still shut · 13 October 2026
 
 ### Fixed

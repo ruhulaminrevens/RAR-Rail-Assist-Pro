@@ -60,7 +60,13 @@ async function timingMessage(message,sender,lock){
     await storage.set({[statusKey(sender.tab.id)]:{origin,status:{message:'Continue Purchase একবার পাঠানো হয়েছে; checkout বা ticket এখনো নিশ্চিত নয়। OTP / passenger information / payment সাইটে নিজে সম্পূর্ণ করুন।',error:false,phase:'continue_dispatched',outcome:'continue_dispatched',finishedAt:now}}});
     if(lock&&lock.tabId===sender.tab.id&&lock.token===message.token)await storage.remove('railRunLock');
   }else if(message.type==='timing_claim'){
-    if(!rec||rec.origin!==origin||rec.status==='cancelled'||new URL(sender.url).pathname!=='/booking/train/trip-info')return {ok:false};
+    // The official site is a single-page app: Continue Purchase moves the SAME document to the checkout route with
+    // history.pushState, and sender.url keeps that document's first URL (measured in Chromium). Accept that case only
+    // from the document that dispatched Continue, with the tab itself on the checkout route.
+    const senderPath=new URL(sender.url).pathname,checkoutPath='/booking/train/trip-info';
+    const inPlace=senderPath==='/booking/train/search'&&message.path===checkoutPath&&!!rec?.sourceDoc&&sender.documentId===rec.sourceDoc&&
+      (()=>{try{return new URL(sender.tab.url).pathname===checkoutPath;}catch{return !sender.tab?.url;}})();
+    if(!rec||rec.origin!==origin||rec.status==='cancelled'||(senderPath!==checkoutPath&&!inPlace))return {ok:false};
     if(rec.status==='handoff')return {ok:true,claimed:false,expected:rec.expected||null};
     if(!rec.pending)return {ok:false};
     if(rec.pending.expires<=now){delete rec.pending;await storage.set({[key]:rec});return {ok:false};}

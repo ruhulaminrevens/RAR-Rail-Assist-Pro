@@ -1,5 +1,32 @@
 # Validation
 
+## v0.7.3 — 13 October 2026
+
+- **First live end-to-end runs (v0.7.2, the user's own login and Run, timing exports supplied by the user):**
+
+  | | Run 1 | Run 2 |
+  |---|---|---|
+  | Page | seat map already open (attempt 1) | opened by Auto Retry (attempt 2), boot 285 ms |
+  | Train · class | 772 · SNIGDHA, card total 5 | same |
+  | Train list ready | 2 ms | 8104 ms (78 polls; the site's results) |
+  | Book Now → seat map | — | 452 ms |
+  | Coach | GHA open | GA open → GHA (dispatch 11 ms, new map 5 ms, stable 87 ms) |
+  | Seats chosen (4 of 4, close rows on) | GHA-53, 52, 51, 54 | GHA-53, 52, 51, 54 |
+  | Seat acknowledgements | 196 / 218 / 194 / 196 ms | 178 / 188 / 270 / 183 ms |
+  | Continue Purchase dispatched | 864 ms after Run | 9540 ms after the run resumed on the new page (1435 ms after the train list) |
+  | Extension computing (`adapter.seats` + `core.chooseSeats`) | 20 ms | 19 ms |
+  | Record status | `continue_dispatched` (N11) | `continue_dispatched` (N11) |
+
+  After Run 2 the tab was on `/booking/train/trip-info` (an in-page route of the document loaded at
+  `/booking/train/search`) and showed the site's OTP **Verification** step. Evidence level: seats selected and verified,
+  Continue dispatched, checkout route observed. Ticket issue and payment are not covered.
+- **N11 (checkout record):** in Chromium, a pushState route to the checkout keeps `sender.url` at the search URL while
+  `sender.tab.url` shows `/booking/train/trip-info`. Mock with that route: 0.7.2 `continue_dispatched`, 0.7.3 `handoff`.
+- **Tests:** 196 pass (195 + 1; the new one fails on 0.7.2).
+- **Packaged ZIP in Chromium:** normal 1404 ms, stale counts 2142 ms, 60 fps page 1479 ms; late-opening cards + two
+  empty searches + in-page checkout: checkout in 9677 ms, record `handoff`.
+- **Not established:** the checkout card's seat comparison on the live site (not readable on the OTP step).
+
 ## v0.7.2 — 13 October 2026
 
 - **Cause (live, confirmed):** the user's *Save timing* export of a v0.7.1 run (Dhaka → Santahar, 23 Oct, 771 SNIGDHA, 4

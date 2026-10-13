@@ -8,7 +8,8 @@ function setup(){
  const request=(type,extra={},tab=1,url=SEARCH,doc='source')=>new Promise(r=>listener({type,token:'run',...extra},{url,tab:{id:tab},documentId:doc},r));
  const seg=(revision=1)=>({schema:'rar-timing/0.2',revision,segment:{id:'source'},marks:[],waits:[],summary:{}});
  const init=async()=>{await request('acquire');await request('timing_save',{snapshot:seg()});await request('timing_prepare');};
- return {data,request,init,seg,pause:()=>paused=true,release:()=>release()};
+ const raw=(message,sender)=>new Promise(r=>{if(listener(message,sender,r)!==true)r({unhandled:true});});
+ return {data,request,raw,init,seg,pause:()=>paused=true,release:()=>release()};
 }
 const handoffs=r=>r.segments.filter(x=>x.segment.id==='handoff').length;
 test('parallel handoff claims are single-use in actual serialized background',async()=>{
@@ -44,4 +45,16 @@ test('expired and unarmed runs never acquire a manual checkout',async()=>{
 test('completed run can export after release and repeated checkout boot is idempotent',async()=>{
  const s=setup();await s.init();await s.request('timing_dispatch');await s.request('release');
  for(let i=0;i<3;i++)await s.request('timing_claim',{},1,CHECKOUT,'new-doc');assert.equal(handoffs(await s.request('timing_export',{},1,CHECKOUT)),1);
+});
+test('v0.7.3 live: a checkout reached in the same document (single-page route) is claimed only by the document that sent Continue',async()=>{
+ // Live 13 Oct 2026 (train.shohoz.com): Continue Purchase pushState-navigates to /booking/train/trip-info; sender.url stays
+ // the search URL and sender.tab.url shows the checkout route.
+ const s=setup();await s.init();await s.request('timing_dispatch');
+ const claim=(doc,path,tabUrl)=>s.raw({type:'timing_claim',wall:Date.now(),...(path?{path}:{})},{url:SEARCH,tab:{id:1,url:tabUrl},documentId:doc});
+ assert.equal((await claim('other','/booking/train/trip-info',CHECKOUT)).ok,false,'another document');
+ assert.equal((await claim('source',undefined,CHECKOUT)).ok,false,'no route given');
+ assert.equal((await claim('source','/booking/train/trip-info',SEARCH)).ok,false,'tab not on checkout');
+ assert.equal(handoffs(await s.request('timing_export')),0);
+ const r=await claim('source','/booking/train/trip-info',CHECKOUT);assert.equal(r.ok,true);assert.equal(r.claimed,true);
+ const x=await s.request('timing_export');assert.equal(x.status,'handoff');assert.equal(handoffs(x),1);
 });

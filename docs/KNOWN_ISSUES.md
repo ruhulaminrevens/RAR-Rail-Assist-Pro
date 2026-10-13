@@ -4,6 +4,15 @@ Sources: the independent audit of v0.5.2 (13 October 2026, report V2; summary an
 and the live-site runs of v0.6.0, v0.6.1 and v0.7.0 (13 October 2026). None of these ever caused a wrong seat click or
 touched payment.
 
+## Found on the live site, fixed in v0.7.3
+
+| ID | Severity | Problem in v0.7.2 (and earlier) | v0.7.3 |
+|---|---|---|---|
+| N11 | Low | Continue Purchase on the live site is an in-page route change (pushState) to `/booking/train/trip-info`, not a new page. The background checked `sender.url`, which keeps the first URL of the document, so the checkout claim was refused: no handoff record, no success alert, no checkout timing line. Seat selection and Continue were not affected. | **Fixed.** The claim carries the route; it is accepted only from the document that sent Continue, with the tab on the checkout route. |
+
+### Still to observe live
+- The checkout card's seat comparison on the live site. On the OTP **Verification** step the card said "Journey Details থেকে seat এখনো পড়া যায়নি"; the seat list may appear only after OTP.
+
 ## Found on the live site, fixed in v0.7.2
 
 | ID | Severity | Problem in v0.7.1 (and earlier) | v0.7.2 |
@@ -62,8 +71,9 @@ disclaimer button for the user who enables it; see [ARCHITECTURE](ARCHITECTURE.m
 v0.6.1 was checked on the live site without selecting a real seat: the disclaimer opt-in, the no-ticket refresh loop,
 the hidden-tab pause, Stop and Esc, and the train list (including 10002). v0.7.0 added the backup lists and the site-clock
 reading on the live site. The user's first live runs with tickets found N9 (fixed in v0.7.1) and N10 (fixed in v0.7.2), and the live seat map
-was read without clicking: its structure matches the adapter. A live run from BOOK NOW through seat selection to
-checkout has still not been observed with v0.7.2. Real seat selection, Continue and checkout on
+was read without clicking: its structure matches the adapter. With v0.7.2 the user's own runs then completed live:
+4 seats selected in one coach and Continue Purchase pressed, reaching the site's OTP Verification step (see
+VALIDATION.md, v0.7.3). Ticket issue and payment remain the user's. Real seat selection, Continue and checkout on
 the live site were deliberately not run, because they hold real seats; they are verified on the mock. Two behaviours
 still need live data from real seat-map runs before further tuning:
 

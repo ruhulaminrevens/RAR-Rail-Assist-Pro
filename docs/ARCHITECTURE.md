@@ -1,4 +1,4 @@
-# Architecture — RAR Rail Assist v0.7.2
+# Architecture — RAR Rail Assist v0.7.3
 
 A Manifest V3 extension with no build step. The five content scripts are injected in this order on the two official hosts
 (`document_idle`, top frame only): `timing.js → core.js → site-adapter.js → engine.js → assistant.js`. A service worker
@@ -42,6 +42,8 @@ Run / Arm (panel)
        → pause: release the lock, no click or search → tab visible → acquire again → fresh search at once
        (after a seat click, or without Auto Retry, a hidden tab still finishes the run with an error)
 Checkout page (/booking/train/trip-info): timing_claim → handoff (single use, 120 s expiry) → reconciliation card
+  (on the live site this is an in-page pushState route of the search document; sender.url keeps the search URL, so the
+  claim carries the route and is accepted only from the document that dispatched Continue, with the tab on checkout)
 ```
 
 Outcomes are kept separate on purpose: *seat acknowledged*, *selection verified*, *Continue dispatched* and
@@ -82,4 +84,4 @@ Every message is accepted only from the two allowed HTTPS hosts and only with a 
 ## Known design limitations
 
 See [KNOWN_ISSUES.md](KNOWN_ISSUES.md). v0.6.0 fixes the v0.5.2 issues M4, H1, L1 and L2; v0.6.1 fixes the live-site
-issues N1–N7; v0.7.0 fixes N8 and I1; v0.7.1 fixes N9; v0.7.2 fixes N10. The coach order and stability windows still need live-site timing data from real seat-map runs.
+issues N1–N7; v0.7.0 fixes N8 and I1; v0.7.1 fixes N9; v0.7.2 fixes N10; v0.7.3 fixes N11. The coach order and stability windows still need live-site timing data from real seat-map runs.

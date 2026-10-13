@@ -31,7 +31,7 @@ Folder খুললে ভেতরে `manifest.json`, `assistant.js`, `backgro
 2. ডান দিকের উপরে **Developer mode** চালু করুন।
 3. আগের কোনো RAR Rail Assist থাকলে **Remove** করুন।
 4. **Load unpacked** চাপুন, তারপর ধাপ ২-এর folder-টা বেছে নিন (যেটার ভেতরে `manifest.json` আছে)।
-5. তালিকায় সবুজ train icon-সহ **RAR Rail Assist** আর তার version (যেমন 0.7.2) দেখা যাবে। চাইলে puzzle (🧩) icon থেকে pin করে রাখুন।
+5. তালিকায় সবুজ train icon-সহ **RAR Rail Assist** আর তার version (যেমন 0.7.3) দেখা যাবে। চাইলে puzzle (🧩) icon থেকে pin করে রাখুন।
 
 ## ৪. Edge-এ install
 
@@ -42,7 +42,7 @@ Folder খুললে ভেতরে `manifest.json`, `assistant.js`, `backgro
 ## ৫. ঠিকমতো install হলো কিনা দেখা
 
 1. `https://eticket.railway.gov.bd`-এ যান। আগে থেকে খোলা থাকলে tab Refresh করুন।
-2. ডান দিকের উপরে সবুজ panel আসবে, তাতে লেখা থাকবে **Smart family booking · 0.7.2** (অথবা আপনার install করা version)।
+2. ডান দিকের উপরে সবুজ panel আসবে, তাতে লেখা থাকবে **Smart family booking · 0.7.3** (অথবা আপনার install করা version)।
 3. Toolbar-এর extension icon চাপলে, বা **Alt+Shift+H** দিলে, panel দেখানো বা লুকানো যায়।
 
 ## Keyboard shortcut

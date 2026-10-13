@@ -4,7 +4,7 @@
   const bootMs=globalThis.performance?.now?.()??0; // ms since this page's navigation started
   const loc=location.protocol==='file:'&&globalThis.RRPractice?.location?globalThis.RRPractice.location:location;
   const C=globalThis.RRCore,A=globalThis.RRAdapter,adapter=A.create({document,location:loc});
-  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.7.2';
+  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.7.3';
   const key=`rarRailAuto2:${loc.hostname}`,stored=(await chrome.storage.local.get(key))[key]||{};
   // The disclaimer opt-in is one decision for both official hosts (same railway e-ticket terms), unlike per-host preferences.
   const AGREE_KEY='rarRailAgree',agreeShared=(await chrome.storage.local.get(AGREE_KEY))[AGREE_KEY];
@@ -195,7 +195,7 @@
     segment:{id:crypto.randomUUID(),started_wall:Date.now(),path:loc.pathname}})||null;
   function snapshot(r){if(!r)return null;const x=r.snapshot();return {...x,revision:++revision};}
   async function saveTiming(t,r=recorder){const x=snapshot(r);if(t&&x)return timingSend({type:'timing_save',token:t,snapshot:x});return {ok:false};}
-  async function claimHandoff(){if(!atCheckout())return {ok:false};const r=await timingSend({type:'timing_claim',wall:Date.now()});if(r?.expected)checkoutExpected=r.expected;
+  async function claimHandoff(){if(!atCheckout())return {ok:false};const r=await timingSend({type:'timing_claim',wall:Date.now(),path:loc.pathname});if(r?.expected)checkoutExpected=r.expected;
     if(r?.ok&&r.claimed&&!checkoutAlerted){checkoutAlerted=true;alertUser('success');loadCheckoutTiming();}return r;}
   /* At checkout the run's own page is gone; its timing lives in the tab's timing record (prepared before the
      Continue click) plus the handoff segment (Continue → checkout). Show both on the checkout card. */
