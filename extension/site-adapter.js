@@ -238,7 +238,7 @@
       return null;
     }
     function diagnostics(id){
-      const result={application:'RAR Rail Assist',adapter:'smart-family-0.6.1',path:new URL(loc.href).pathname,journey:journey()?.trip||null,trains:trains().map(t=>({id:t.id,name:t.name,expanded:t.expanded})),blocker:blocker()?.kind||null};
+      const result={application:'RAR Rail Assist',adapter:'smart-family-0.7',path:new URL(loc.href).pathname,journey:journey()?.trip||null,trains:trains().map(t=>({id:t.id,name:t.name,expanded:t.expanded})),blocker:blocker()?.kind||null};
       result.pageType=result.blocker||(/search$/.test(result.path)?'search':'other');
       if(id&&!['handoff','booking_error'].includes(result.blocker)){try{const s=seats(id);result.coach=s.coach;result.options=s.options;result.palette=legend(train(id).card);result.seats=s.items.map(x=>({id:x.id,state:x.state,evidence:x.evidence,tag:x.node.tagName,classes:[...x.node.classList],background:color(css(x.node).backgroundColor),x:x.x,y:x.y,w:x.w,h:x.h}));}catch(e){result.seatError=e.message;}}
       if(id){try{const t=train(id);result.classes=all('span.seat-class-name',t.card).map(l=>{const c=classInfo(id,text(l));

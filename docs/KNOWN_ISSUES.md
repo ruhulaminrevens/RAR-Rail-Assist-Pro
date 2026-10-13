@@ -1,7 +1,18 @@
 # Known issues
 
 Sources: the independent audit of v0.5.2 (13 October 2026, report V2; summary and full PDF in [audit/](audit/README.md)),
-and the first live-site runs of v0.6.0 (13 October 2026). None of these ever caused a wrong seat click or touched payment.
+and the live-site runs of v0.6.0, v0.6.1 and v0.7.0 (13 October 2026). None of these ever caused a wrong seat click or
+touched payment.
+
+## Found on the live site, fixed in v0.7.0
+
+| ID | Severity | Problem in v0.6.1 | v0.7.0 |
+|---|---|---|---|
+| N8 | Low | The Arm checklist said "Login নিশ্চিত করা যায়নি" while the user was logged in. The site shows the account as a header menu (`li.user-dropdown-railway`), not a visible "Logout" link. Information only; it never blocked Arm. | **Fixed.** The header account menu counts as logged in; regression test. |
+
+While testing v0.7.0 before release, Chromium 141 left the planned panel shortcut Alt+Shift+P unassigned (it clashes with
+a browser shortcut). It was changed to Alt+Shift+H before release, and the panel's help now shows the keys Chrome
+actually assigned, so a clash on another browser version is visible to the user.
 
 ## Found on the live site, fixed in v0.6.1
 
@@ -18,7 +29,7 @@ and the first live-site runs of v0.6.0 (13 October 2026). None of these ever cau
 The site's home page shows a Disclaimer that needs I AGREE. v0.6.1 adds an **opt-in** (default off) that clicks only that
 disclaimer button for the user who enables it; see [ARCHITECTURE](ARCHITECTURE.md#safety-gates-code-enforced).
 
-## v0.5.2 audit items — status in v0.6.0 / v0.6.1
+## v0.5.2 audit items — status in v0.6.0 / v0.6.1 / v0.7.0
 
 | ID | Severity | Status | Evidence |
 |---|---|---|---|
@@ -30,19 +41,15 @@ disclaimer button for the user who enables it; see [ARCHITECTURE](ARCHITECTURE.m
 | L1 | Low | **Fixed** | Regression test; checkout card shows "GHA · SNIGDHA" |
 | L2 | Low | **Fixed** | Same tab may replace its own stale lock (not while a resume is pending); test |
 | L3 | Low | **Fixed** | New panel: header spans full width, text ≥ 12.5 px, version read from the manifest (checked in `npm run check`) |
-| I1 | Info | Open | Observer fields in the timing export are still always empty |
+| I1 | Info | **Fixed (0.7.0)** | Unused observer fields are dropped from the export (schema `rar-timing/0.3`); `summary.observer` says why; test |
 
 ## Still open
-
-### I1 — Unused observer fields in timing export (Info)
-
-`observer_evals` is always 0 and `observation` is always "unavailable". Use the new `wakes` totals and `wake_mutation` /
-`wake_timeout` per wait instead.
 
 ### Live-site validation
 
 v0.6.1 was checked on the live site without selecting a real seat: the disclaimer opt-in, the no-ticket refresh loop,
-the hidden-tab pause, Stop and Esc, and the train list (including 10002). Real seat selection, Continue and checkout on
+the hidden-tab pause, Stop and Esc, and the train list (including 10002). v0.7.0 added the backup lists and the site-clock
+reading on the live site. Real seat selection, Continue and checkout on
 the live site were deliberately not run, because they hold real seats; they are verified on the mock. Two behaviours
 still need live data from real seat-map runs before further tuning:
 
@@ -54,8 +61,21 @@ still need live data from real seat-map runs before further tuning:
   site redraws a map in several steps more than 80 ms apart, a still-changing map is caught by the settle check. If it is
   not, the per-seat checks before every click still re-read the map.
 
-Please save **Timing** and **Diagnostics** after a few real runs. They show the coach order used, every wait with its
+The panel now shows each run's time split (train and class, seat map, coach check, seat selection). Please note those
+lines, or save **Timing** and **Diagnostics**, after a few real runs. They show the coach order used, every wait with its
 wake source, and where the site renders the map.
+
+### Site clock for Arm
+
+The site's `Date` header has one-second resolution. The estimate narrows the offset by combining 6 readings; on the live
+site it was ±0.3 s. On the mock, with the site 5 s ahead of or 3 s behind the PC, Arm fired 9 ms and 75 ms after the
+site's release second. If the readings fail (offline, blocked), the checklist says so and Arm uses the PC clock as before.
+
+### Backups and Auto Retry
+
+Backups are checked on the same results page, so they add no searches. A backup whose class shows tickets opens that
+class's seat map inside the same attempt, which adds the map and coach time to that attempt. On the mock, a first choice
+with 0 tickets followed by a backup with seats reached checkout in 1.5 s. Live timing with backups is not measured.
 
 ### Auto Retry and site limits
 

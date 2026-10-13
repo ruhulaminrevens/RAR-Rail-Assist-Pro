@@ -7,12 +7,16 @@
   **Continue Purchase**. It clicks only after the checks described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Only if the user turns on the opt-in **সাইটের Disclaimer-এ I AGREE নিজে চাপুক** (default off): click the **I AGREE**
   button of the site's home-page Disclaimer for that user. Turning it on is the user's own acceptance of the site's terms.
+- Only for Arm (when the Arm box is opened, and once 20–75 s before the release time): send up to 6 `HEAD` requests to the
+  home page of the **same** official site, without cookies or cache, and read only the HTTP `Date` header to learn the
+  site's clock. Nothing is sent in them, and no other header or body is read.
 - Store panel preferences in `chrome.storage.local` and run, timing and handoff state in `chrome.storage.session`.
 
 ## What it must never do
 
 - Bypass, solve or automate CAPTCHA, Turnstile, queues, waiting rooms, verification, login or OTP.
-- Use hidden, private or undocumented booking APIs, or make any network request of its own.
+- Use hidden, private or undocumented booking APIs, or make any network request of its own other than the clock reading
+  above.
 - Collect, store or transmit passwords, OTPs, passenger details, contact details or payment information.
 - Accept any other notice, terms box or extra-charge dialog on the user's behalf, or submit payment.
 - Run parallel bookings across tabs or accounts.

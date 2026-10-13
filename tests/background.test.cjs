@@ -98,3 +98,26 @@ test('L2: the same tab may replace its own stale lock; other tabs and pending re
   await s.request('navigate','new',1,undefined,{target,plan});
   assert.equal((await s.request('acquire','third',1)).ok,false,'not while a navigation waits to resume');
 });
+test('v0.7.0: keyboard shortcuts are forwarded to the tab they were pressed on, or the active tab',async()=>{
+  const sent=[];let onCommand;const queries=[];
+  const chrome={storage:{session:{get:async()=>({}),set:async()=>{},remove:async()=>{}}},runtime:{onMessage:{addListener:()=>{}}},action:{onClicked:{addListener:()=>{}}},
+    commands:{onCommand:{addListener:fn=>onCommand=fn}},
+    tabs:{onRemoved:{addListener:()=>{}},sendMessage:async(id,m)=>{sent.push([id,m.type,m.command]);},query:async q=>{queries.push(q);return [{id:7}];}}};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../extension/background.js'),'utf8'),{chrome,URL,Date,Promise});
+  onCommand('run-now',{id:3});onCommand('stop-run');onCommand('unknown',{id:3});await new Promise(r=>setImmediate(r));
+  assert.deepEqual(sent,[[3,'command','run-now'],[7,'command','stop-run']]);assert.equal(queries.length,1);
+  const manifest=JSON.parse(fs.readFileSync(require.resolve('../extension/manifest.json'),'utf8'));
+  assert.deepEqual(Object.keys(manifest.commands),['run-now','stop-run','toggle-panel']);assert.deepEqual(manifest.permissions,['storage']);
+});
+test('v0.7.0: the panel can read the keys Chrome really assigned (a clashing suggested key comes back empty)',async()=>{
+  let listener;const ask=(chrome,url='https://eticket.railway.gov.bd/')=>{vm.runInNewContext(fs.readFileSync(require.resolve('../extension/background.js'),'utf8'),{chrome,URL,Date,Promise});
+    return new Promise(resolve=>{const handled=listener({type:'commands_get'},{url,tab:{id:1}},resolve);if(handled!==true)resolve({unhandled:true});});};
+  const base=()=>({storage:{session:{get:async()=>({}),set:async()=>{},remove:async()=>{}}},runtime:{onMessage:{addListener:fn=>listener=fn}},action:{onClicked:{addListener:()=>{}}},tabs:{onRemoved:{addListener:()=>{}},sendMessage:async()=>{}}});
+  const withCommands={...base(),commands:{onCommand:{addListener:()=>{}},getAll:async()=>[{name:'_execute_action',shortcut:''},{name:'run-now',shortcut:'Alt+Shift+R'},{name:'stop-run',shortcut:'Alt+Shift+S'},{name:'toggle-panel'}]}};
+  assert.deepEqual(JSON.parse(JSON.stringify(await ask(withCommands))),{ok:true,commands:[{name:'run-now',shortcut:'Alt+Shift+R'},{name:'stop-run',shortcut:'Alt+Shift+S'},{name:'toggle-panel',shortcut:''}]});
+  assert.equal((await ask(base())).ok,false);
+  assert.equal((await ask(withCommands,'https://example.com/')).unhandled,true);
+  const manifest=JSON.parse(fs.readFileSync(require.resolve('../extension/manifest.json'),'utf8'));
+  // Chromium does not assign Alt+Shift+P (browser shortcut); measured with chrome.commands.getAll() in Chromium.
+  assert.deepEqual(Object.values(manifest.commands).map(c=>c.suggested_key.default),['Alt+Shift+R','Alt+Shift+S','Alt+Shift+H']);
+});

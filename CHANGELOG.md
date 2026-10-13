@@ -1,5 +1,28 @@
 # Version history
 
+## 0.7.0 — Backup choices, coach priority, site clock, run timing, shortcuts · 13 October 2026
+
+### Added
+- **Backup choices.** Up to two more train·class choices (২য় / ৩য় পছন্দ), picked from what the current search lists. One attempt checks the first choice and then the backups, in order, on the same results page. Auto Retry runs a fresh search only when none of them has an acceptable group. A stop condition (blocker, journey change, hidden tab, anything after a seat click) ends the attempt at once. A class the train does not have (`no_class`) moves on to the next choice; the run is non-retryable only when every choice is missing. Duplicate and invalid entries are dropped (`planTargets`, at most 3 targets). The miss message lists each choice with its reason. The success message names the backup that was used.
+- **Coach priority.** Two coach lists: **আগে দেখুন** (check first) and **বাদ দিন** (skip), up to 12 names each, written as in the site's coach dropdown. Check-first coaches are tried in the given order before the usual order (fits the request, open coach, more advertised seats). Skip applies only in Auto coach mode, never to a coach chosen by hand. Timing records the order used (`coach_order`, with `skipped`).
+- **Arm on the site's clock.** When the Arm box is opened, the panel sends 6 `HEAD` requests (170 ms apart, without cookies or cache) to the same official site's home page and reads only the HTTP `Date` header. The offset is the intersection of `[date − received, date + 1 s − sent]` over the samples, with a median fallback (`C.serverOffset`). Arm waits on site time, and takes one fresh reading 20–75 s before release. The checklist shows the offset and its uncertainty, or says that the PC clock is used when no reading was possible. No other request is made.
+- **Run timing in the panel.** After a run the board shows where the time went: page load (only when the run itself opened the page), train and class, seat map, coach check with the number of coach switches, seat selection, total, and how many choices were checked. Each Auto Retry attempt shows the same line, and the checkout card adds Continue → checkout (`RRTiming.phases`).
+- **Keyboard shortcuts.** Alt+Shift+R = Run, Alt+Shift+S = Stop, Alt+Shift+H = show or hide the panel; changeable at `chrome://extensions/shortcuts`. They act exactly like the panel buttons, on the railway tab in front. The help section shows the keys Chrome actually assigned, and says so when one was not assigned. Chromium 141 does not assign Alt+Shift+P (measured with `chrome.commands.getAll()`), so the panel key planned as P is H.
+
+### Fixed
+- **I1:** the timing export no longer carries the always-empty observer fields (schema `rar-timing/0.3`; a note in `summary.observer` says why).
+- The Arm checklist said "Login নিশ্চিত করা যায়নি" on the live site while the user was logged in. The site shows the signed-in account as a header menu (`li.user-dropdown-railway`); that is now recognised. Found during the v0.7.0 live checks.
+
+### Validation
+- 192 automated tests (171 earlier + 21 new) on Node 20/22/24: targets and backups, coach priority, the server-clock estimate, the Arm gate on site time, timing phases (page load only when the run opened the page), shortcuts and the assigned-key display, and the header login.
+- Real Chromium on the fictional live-shaped mock, packaged ZIP:
+  - first choice with 0 tickets, backup with seats: checkout in 1487 ms with no new search;
+  - site clock +5 s / −3 s from the PC: Arm fired 9 ms / 75 ms after the site's release second (12 HEAD requests each run);
+  - real X11 key presses (XTEST) into headed Chromium: Alt+Shift+H hid and showed the panel, Alt+Shift+R started a run, Alt+Shift+S stopped it;
+  - unchanged: normal 1404 ms, stale counts 2151 ms, busy page 1526 ms; Auto Retry with two empty searches 9.3 s; hidden tab 0 searches in 8 s, then resumed; no errors from an orphaned panel copy; practice page completes.
+- Live site (eticket.railway.gov.bd, 13 Oct 2026, the user's own login), without selecting any seat: the backup lists show both trains' classes from the search; the site clock reading was "PC 0.9 s ahead (±0.3 s)", and a separate single HEAD request agreed (offset between −1.02 s and +0.06 s, round trip 86 ms).
+- Live seat selection, Continue and checkout were not exercised. They would hold real seats, so they were verified on the mock only.
+
 ## 0.6.1 — Live-site fixes: no-ticket refresh, tab pause, icon · 13 October 2026
 
 ### Fixed (found by running v0.6.0 on the live site)

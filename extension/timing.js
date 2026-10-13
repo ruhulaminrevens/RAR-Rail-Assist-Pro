@@ -176,9 +176,17 @@
       };
     }
 
+    /* The panel waits by polling, woken by DOM changes (wake_mutation / wake_timeout); it installs no observer.
+       When no wait used the observer path, its always-empty fields are left out of the export instead of
+       reporting zeros that look like measurements (audit item I1). */
     function snapshot(){
-      return {schema:'rar-timing/0.2', environment:o.environment||null, segment,
-        marks, waits, summary:summary()};
+      const used = waits.some(w => w.observation !== 'unavailable' || w.observer_evals > 0 || w.ready_observed_at !== null);
+      const s = summary();
+      if (used) return {schema:'rar-timing/0.3', environment:o.environment||null, segment, marks, waits, summary:s};
+      const strip = ({ready_observed_at, observer_evals, observer_eval_ms, observation, watch_error, ...rest}) => rest;
+      delete s.detection_lag; delete s.observer_overhead_ms; delete s.observer_evals; delete s.observation_states;
+      s.observer = 'not used: waits are polled and woken by DOM changes (see wakes)';
+      return {schema:'rar-timing/0.3', environment:o.environment||null, segment, marks, waits:waits.map(strip), summary:s};
     }
 
     return {enabled:true, mark, leaf, beginWait, pollEval, observerEval, wake, watchInstalled, watchFailed,
@@ -208,7 +216,7 @@
     const ordered = (segments||[]).slice().sort((a,b)=>(a.segment?.started_wall||0)-(b.segment?.started_wall||0));
     const sum = key => +ordered.reduce((s,x)=>s+(x.summary?.[key]||0),0).toFixed(3);
     return {
-      schema:'rar-timing-run/0.2',
+      schema:'rar-timing-run/0.3',
       segment_count: ordered.length,
       segments: ordered,
       totals: {
@@ -227,7 +235,24 @@
     };
   }
 
-  const api = {create, noop, percentile, stitch, OUTCOMES, NOT_COUNTED};
+  /* Phases of one attempt, from its own marks (one page, one clock). Each phase runs from the previous milestone
+     to the next one reached; an attempt that stopped early simply has fewer phases. Page load before the content
+     script started is reported separately as boot_ms (from the page's navigation start). */
+  function phases(snap, bootMs){
+    const m = snap && Array.isArray(snap.marks) ? snap.marks : [];
+    const at = (name, pred) => { const x = m.find(k => k.name === name && (!pred || pred(k.meta || {}))); return x ? x.at : null; };
+    const start = at('run_started'); if (start === null) return null;
+    const points = [['train', at('class_checked')], ['map', at('seat_map_ready')], ['coach', at('plan_ready')],
+      ['seats', at('selection_confirmed')], ['continue', at('action_dispatched_at', x => x.action === 'continue_purchase')]];
+    const items = []; let prev = start;
+    for (const [key, t] of points) { if (t === null) break; items.push({key, ms:+(t - prev).toFixed(1)}); prev = t; }
+    return {boot_ms: Number.isFinite(bootMs) ? +bootMs.toFixed(1) : null, items,
+      coach_switches: m.filter(k => k.name === 'action_dispatched_at' && k.meta?.action === 'select_coach').length,
+      choices_checked: Math.max(1, m.filter(k => k.name === 'target_started').length),
+      total_ms: +(m[m.length-1].at - start).toFixed(1), complete: points.every(p => p[1] !== null)};
+  }
+
+  const api = {create, noop, percentile, stitch, phases, OUTCOMES, NOT_COUNTED};
   root.RRTiming = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

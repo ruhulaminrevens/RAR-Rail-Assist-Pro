@@ -31,7 +31,7 @@ Folder খুললে ভেতরে `manifest.json`, `assistant.js`, `backgro
 2. ডান দিকের উপরে **Developer mode** চালু করুন।
 3. আগের কোনো RAR Rail Assist থাকলে **Remove** করুন।
 4. **Load unpacked** চাপুন, তারপর ধাপ ২-এর folder-টা বেছে নিন (যেটার ভেতরে `manifest.json` আছে)।
-5. তালিকায় সবুজ train icon-সহ **RAR Rail Assist** আর তার version (যেমন 0.6.1) দেখা যাবে। চাইলে puzzle (🧩) icon থেকে pin করে রাখুন।
+5. তালিকায় সবুজ train icon-সহ **RAR Rail Assist** আর তার version (যেমন 0.7.0) দেখা যাবে। চাইলে puzzle (🧩) icon থেকে pin করে রাখুন।
 
 ## ৪. Edge-এ install
 
@@ -42,8 +42,18 @@ Folder খুললে ভেতরে `manifest.json`, `assistant.js`, `backgro
 ## ৫. ঠিকমতো install হলো কিনা দেখা
 
 1. `https://eticket.railway.gov.bd`-এ যান। আগে থেকে খোলা থাকলে tab Refresh করুন।
-2. ডান দিকের উপরে সবুজ panel আসবে, তাতে লেখা থাকবে **Smart family booking · 0.6.1** (অথবা আপনার install করা version)।
-3. Toolbar-এর extension icon চাপলে panel দেখানো বা লুকানো যায়।
+2. ডান দিকের উপরে সবুজ panel আসবে, তাতে লেখা থাকবে **Smart family booking · 0.7.0** (অথবা আপনার install করা version)।
+3. Toolbar-এর extension icon চাপলে, বা **Alt+Shift+H** দিলে, panel দেখানো বা লুকানো যায়।
+
+## Keyboard shortcut
+
+| Key | কাজ |
+|---|---|
+| Alt+Shift+R | Run |
+| Alt+Shift+S | Stop |
+| Alt+Shift+H | Panel দেখান/লুকান |
+
+Chrome-এ `chrome://extensions/shortcuts` (Edge-এ `edge://extensions/shortcuts`) খুলে key বদলানো যায়। কোনো key অন্য shortcut-এর সাথে মিলে গেলে browser সেটা বসায় না; panel-এর **সাহায্য ও diagnostics**-এ তখন "(বসানো নেই)" লেখা থাকে। তখন ওই page-এ নিজে একটা key দিন।
 
 ## Update (নতুন version এলে)
 
@@ -77,7 +87,9 @@ Unpacked extension নিজে নিজে update হয় না। নতু�
 | "Another railway tab already has an active run" | অন্য কোনো tab-এ Run চলছে, সেখানে Stop দিন। v0.6.0-এ একই tab-এর পুরোনো lock আর আটকায় না; v0.5.2-এ এটা known issue M4 ছিল। |
 | Run থেমে বলে login / OTP / verification / notice | এগুলো ইচ্ছাকৃতভাবে automation-এর বাইরে রাখা। সাইটে নিজে সম্পন্ন করে আবার Run দিন। (শুধু home page-এর Disclaimer-এর I AGREE চাইলে panel-এর ঐচ্ছিক setting দিয়ে extension-কে চাপতে দিতে পারেন।) |
 | Panel হলুদ "বিরতি" দেখাচ্ছে | Auto Retry চলার সময় Railway tab আড়ালে গিয়েছিল। Tab-এ ফিরলেই নিজে আবার শুরু হবে। থামাতে Stop বা Esc। |
-| Extension-এর icon ধূসর "R" | v0.6.0 বা তার আগের version চলছে। v0.6.1-এর file বসিয়ে ↻ Reload চাপুন। |
+| Extension-এর icon ধূসর "R" | v0.6.0 বা তার আগের version চলছে। নতুন version-এর file বসিয়ে ↻ Reload চাপুন। |
+| Shortcut কাজ করে না | Railway tab সামনে আছে কিনা দেখুন। Panel-এর **সাহায্য ও diagnostics**-এ "(বসানো নেই)" থাকলে `chrome://extensions/shortcuts`-এ নিজে key দিন। Update-এর পরে Railway tab Refresh করুন। |
+| Arm checklist-এ "সাইটের ঘড়ি পড়া যায়নি" | Network বা সাইট সাড়া দেয়নি। Arm তখন PC-র ঘড়িতে চলবে; Windows-এর Date & time → **Sync now** দিয়ে ঘড়ি মিলিয়ে নিন। |
 
 আরও status-এর অর্থ আর ব্যবহারের নিয়ম: [USER_GUIDE.bn.md](USER_GUIDE.bn.md)।
 

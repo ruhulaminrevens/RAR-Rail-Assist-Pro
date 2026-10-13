@@ -31,6 +31,8 @@
   "tests/assistant.test.cjs",
   "tests/availability.test.cjs",
   "tests/background.test.cjs",
+  "tests/backups.test.cjs",
+  "tests/clock.test.cjs",
   "tests/core.test.cjs",
   "tests/engine.test.cjs",
   "tests/fallback.test.cjs",

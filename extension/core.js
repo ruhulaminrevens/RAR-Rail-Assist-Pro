@@ -155,6 +155,20 @@
     if (!Number.isFinite(ms) || new Date(ms+6*3600000).toISOString().slice(0,19) !== value.slice(0,19)) throw new Error('Invalid release date or time.');
     return ms;
   }
+  /* Server clock offset (server - local, ms) from HTTP Date headers, which have one-second resolution.
+     Each sample {sent, recv, date} says the header was produced between local sent and recv, at a server time in
+     [date, date + 1000). So offset lies in [date - recv, date + 1000 - sent]; intersecting several samples taken
+     across a second boundary narrows it to about the sample spacing. If the intervals disagree (different
+     servers), fall back to the median midpoint with a wide uncertainty. */
+  function serverOffset(samples) {
+    const ok = (samples || []).filter(s => [s.sent, s.recv, s.date].every(Number.isFinite) && s.recv >= s.sent && s.recv - s.sent < 5000);
+    if (!ok.length) return null;
+    let lo = -Infinity, hi = Infinity;
+    for (const s of ok) { lo = Math.max(lo, s.date - s.recv); hi = Math.min(hi, s.date + 1000 - s.sent); }
+    if (lo <= hi) return {offset: Math.round((lo + hi) / 2), uncertainty: Math.round((hi - lo) / 2), samples: ok.length, method: 'interval'};
+    const mids = ok.map(s => s.date + 500 - (s.sent + s.recv) / 2).sort((a, b) => a - b);
+    return {offset: Math.round(mids[Math.floor(mids.length / 2)]), uncertainty: Math.round(500 + Math.max(...ok.map(s => s.recv - s.sent)) / 2), samples: ok.length, method: 'median'};
+  }
   function gate(now,target,fired,visible,lateLimit=2000) {
     if (fired) return 'done';
     if (!visible) return 'stop_hidden';
@@ -164,7 +178,7 @@
   function isProtectedAction(text) {
     return /\b(pay|payment|confirm|purchase now|login|log in|sign in|agree|accept|otp|captcha|verify|refund|cancel ticket)\b|পেমেন্ট|পরিশোধ|শর্ত|ওটিপি|ক্যাপচা/i.test(norm(text));
   }
-  const api = {norm,quantity,seatRange,chooseSeatRange,chooseSeats,adjacentPairs,familyPairValid,dhakaTime,gate,isProtectedAction};
+  const api = {norm,quantity,seatRange,chooseSeatRange,chooseSeats,adjacentPairs,familyPairValid,dhakaTime,serverOffset,gate,isProtectedAction};
   root.RRCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

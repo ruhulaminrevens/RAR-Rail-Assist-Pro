@@ -1,5 +1,48 @@
 # Validation
 
+## v0.7.0 — 13 October 2026
+
+- **Tests:** 192 automated tests pass on Node 20, 22 and 24 (171 earlier + 21 new):
+  - targets: deduplication and validation, the second and third choice tried on the same page, a stop condition ending
+    the attempt at once, `no_class` everywhere being non-retryable, the combined miss message, the chosen target in the
+    result;
+  - coach priority: check-first order, skip only in Auto coach mode, the recorded order, all coaches skipped;
+  - site clock: the offset estimate from `Date` samples (interval intersection, median fallback, bad samples ignored),
+    Arm firing on site time with the site 5 s ahead, no request unless Arm is opened, the PC-clock fallback message;
+  - panel: the timing line after every run and Auto Retry attempt (page load counted only when the run itself opened
+    the page), keyboard commands acting like the buttons (no second run while one is active), the keys Chrome assigned
+    shown in help, the site's header account menu counted as a login;
+  - export: unused observer fields dropped (I1).
+- **Source check:** `npm run check` passes (43 release files).
+- **Real Chromium 141, fictional mock with live-shaped train cards** (host-mapped, no live requests), packaged ZIP:
+
+  | Scenario | Result |
+  |---|---|
+  | First choice 0 tickets, backup (same train, S_CHAIR) has seats | Checkout in 1487 ms, 1 search load (no new search) |
+  | Site clock 5 s ahead of the PC | Arm navigated 9 ms after the site's release second; 12 HEAD requests (6 on opening Arm, 6 before release) |
+  | Site clock 3 s behind the PC | 75 ms after the site's release second; 12 HEAD requests |
+  | Real X11 key presses (XTEST) into headed Chromium | Alt+Shift+H hid and showed the panel; Alt+Shift+R started a run; Alt+Shift+S stopped it ("Stopped (keyboard shortcut)") |
+  | Panel help with Chromium's assigned keys | "Alt+Shift+R = Run · Alt+Shift+S = Stop · Alt+Shift+H = panel দেখান/লুকান" |
+  | Checkout card | Shows the time split, e.g. "Seat map 0.3s · বগি যাচাই 0.3s (1টি বগি বদল) · সিট select 0.6s · মোট 1.2s · Continue → checkout 0.1s" |
+
+  - `chrome.commands.getAll()` in Chromium 141 showed Alt+Shift+P (the planned panel key) unassigned, while
+    Alt+Shift+H/L/K/Y/U/O/G/J/M were assigned; X and B were not. The panel key is therefore Alt+Shift+H.
+  - Unchanged from v0.6.1: normal 1404 ms, stale counts 2151 ms, 60 fps page 1526 ms; Auto Retry with two empty searches
+    9266 ms (3 search loads); a real tab switch gave 0 searches during 8 s hidden, then resumed and reached checkout;
+    an orphaned panel copy after an extension reload threw 0 errors; the offline practice page completes.
+- **Live site** (eticket.railway.gov.bd, 13 Oct 2026, Dhaka → Cox's Bazar, 20 Oct; the user's own login; Chrome on
+  Windows). Checked without selecting any real seat:
+  - The panel read both trains (816, 814) and their classes, all at 0 online tickets. The backup lists offered all six
+    train·class combinations from the search.
+  - Opening the Arm box measured the site clock: "সাইটের ঘড়ি: PC 0.9s এগিয়ে (±0.3s); Arm সাইটের সময়ে চলবে". A
+    separate single `HEAD` request from the page agreed: offset between −1.022 s and +0.064 s, round trip 86 ms.
+  - The checklist showed "Login নিশ্চিত করা যায়নি" while logged in. The site's header shows the account as
+    `li.user-dropdown-railway`; v0.7.0 recognises it (N8).
+  - Simulated key events from the browser-automation tool do not reach Chrome's extension shortcuts (they go to the page,
+    not the browser), so shortcuts were verified with real X11 key presses in Chromium (above).
+- **Not established:** live seat selection, Continue and checkout (deliberately not run: they hold real seats; covered by
+  the mock); live timing with backups; Eid load; ticket issuance.
+
 ## v0.6.1 — 13 October 2026
 
 - **Tests:** 171 automated tests pass on Node 20, 22 and 24 (146 earlier + 25 new):

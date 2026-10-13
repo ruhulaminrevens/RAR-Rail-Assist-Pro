@@ -18,8 +18,8 @@
 | কী | Link |
 |---|---|
 | **সর্বশেষ extension (সরাসরি download)** | [**RAR-Rail-Assist-Pro-extension.zip**](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/latest/download/RAR-Rail-Assist-Pro-extension.zip) |
-| নির্দিষ্টভাবে v0.6.1 | [RAR-Rail-Assist-Pro-v0.6.1-extension.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.6.1/RAR-Rail-Assist-Pro-v0.6.1-extension.zip) |
-| আগের version (rollback) | [v0.6.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.0) · [v0.5.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.5.2) |
+| নির্দিষ্টভাবে v0.7.0 | [RAR-Rail-Assist-Pro-v0.7.0-extension.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.7.0/RAR-Rail-Assist-Pro-v0.7.0-extension.zip) |
+| আগের version (rollback) | [v0.6.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.1) · [v0.6.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.0) · [v0.5.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.5.2) |
 | সব release, release notes ও SHA-256 | [Releases page](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases) |
 | পুরো source code (ZIP) | [main branch ZIP](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/archive/refs/heads/main.zip). এখানে extension থাকে `extension/` folder-এ। |
 
@@ -34,7 +34,7 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 3. Chrome-এ `chrome://extensions`, অথবা Edge-এ `edge://extensions` খুলুন।
 4. **Developer mode** চালু করুন। পুরোনো RAR Rail Assist থাকলে আগে **Remove** করুন।
 5. **Load unpacked** চাপুন এবং extract করা folder-টা বেছে নিন, যেটার ভেতরে `manifest.json` আছে।
-6. Railway-র tab Refresh করুন। Panel-এ **Smart family booking · 0.6.1** আর extension তালিকায় সবুজ train icon দেখলে install ঠিক হয়েছে।
+6. Railway-র tab Refresh করুন। Panel-এ **Smart family booking · 0.7.0** আর extension তালিকায় সবুজ train icon দেখলে install ঠিক হয়েছে।
 
 **আগের version থেকে update:** নতুন ZIP-এর সব file আগের extension folder-এ বসিয়ে দিন (replace)। তারপর `chrome://extensions`-এ RAR Rail Assist-এর **↻ Reload** চাপুন, আর Railway tab Refresh করুন। এভাবে আপনার saved পছন্দগুলো থেকে যায়।
 
@@ -43,6 +43,14 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 > Chrome Web Store-এর বাইরের extension Chrome সরাসরি `.crx` হিসেবে install করতে দেয় না, তাই এখানে "Load unpacked" পদ্ধতি। Developer mode-এর সতর্কবার্তা দেখালে সেটা স্বাভাবিক, উপেক্ষা করতে পারেন।
 
 ## ✨ কী কী করে
+
+**v0.7.0-এ নতুন**
+- **Backup পছন্দ:** আরও দুটো ট্রেন·class (২য় ও ৩য় পছন্দ)। প্রথমটায় না পেলে একই result page-এ ক্রমে এগুলো দেখে; কোথাও না পেলে তবেই নতুন Search। কোনটায় পাওয়া গেল, সফল বার্তায় লেখা থাকে।
+- **বগির অগ্রাধিকার:** "আগে দেখুন" তালিকার বগি আগে দেখে; "বাদ দিন" তালিকার বগি Auto-তে দেখেই না।
+- **Arm সাইটের ঘড়িতে:** Arm-এর ঘর খুললে একই রেলওয়ে সাইটের `Date` header থেকে সাইটের সময় মাপে (৬টা ছোট HEAD request, cookie ছাড়া)। Checklist-এ দেখায় PC কত সেকেন্ড এগিয়ে বা পিছিয়ে। Release-এর আগে আরেকবার মাপে।
+- **সময়ের হিসাব panel-এ:** Run শেষে দেখায় ট্রেন ও class, seat map, বগি যাচাই, সিট select আর মোট কত সময় লেগেছে; Auto Retry-এর প্রতিটা চেষ্টায় আর checkout card-এও।
+- **Keyboard shortcut:** Alt+Shift+R = Run, Alt+Shift+S = Stop, Alt+Shift+H = panel দেখান/লুকান। Help অংশে Chrome-এর আসলে বসানো key দেখায়।
+- **ঠিক করা:** login থাকলেও Arm checklist-এ "Login নিশ্চিত করা যায়নি" দেখানো; timing export-এর খালি observer field (I1)।
 
 **v0.6.1-এ নতুন (আসল সাইটে চালিয়ে যাচাই করা)**
 - **সিট না পেলে সঙ্গে সঙ্গে আবার খোঁজে:** কোনো class-এ online টিকিট 0 হলে, বা দরকারের চেয়ে কম দেখালে, ট্রেনের card থেকেই সঙ্গে সঙ্গে বোঝে। তারপর Auto Retry-এর সময় শেষে fresh Search দেয়। আগে প্রতিবার ২৫ সেকেন্ড আটকে থাকত। আসল সাইটে একটা চক্র ~৪.৭ সেকেন্ড (৩ সেকেন্ড অপেক্ষাসহ)।
@@ -74,10 +82,10 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 
 1. অফিসিয়াল সাইটে নিজে login করুন (English interface)। Disclaimer-এর I AGREE নিজে চাপুন, অথবা panel-এ ঐচ্ছিক "I AGREE নিজে চাপুক" চালু রাখুন।
 2. From, To, তারিখ আর class দিয়ে সাধারণভাবে **Search Trains** দিন।
-3. Panel-এ ট্রেন বাছুন আর সিটের বোতাম (২/৩/৪) চাপুন। Default হলো **সব Nটিই লাগবে**: পুরো সংখ্যা, সবগুলো একই বগিতে। সিট কখনো দুই বগিতে ভাগ হয় না। পুরো সংখ্যা না পেলে কম নিতে রাজি থাকলে "কম পাওয়া গেলে" থেকে বেছে নিন।
+3. Panel-এ ট্রেন বাছুন আর সিটের বোতাম (২/৩/৪) চাপুন। চাইলে **Backup পছন্দ**-এ আরও দুটো ট্রেন·class, আর **বগির অগ্রাধিকার**-এ পছন্দের বা বাদ দেওয়ার বগি লিখুন। Default হলো **সব Nটিই লাগবে**: পুরো সংখ্যা, সবগুলো একই বগিতে। সিট কখনো দুই বগিতে ভাগ হয় না। পুরো সংখ্যা না পেলে কম নিতে রাজি থাকলে "কম পাওয়া গেলে" থেকে বেছে নিন।
 4. **না পেলে fresh Search করে আবার খুঁজুন** চালু রাখুন, আর চেষ্টার মাঝের সময় ও সর্বোচ্চ সময় ঠিক করুন।
 5. চাইলে আগে **সিট Preview** দেখুন। এতে কোনো click হয় না।
-6. **এখন Run করুন** দিন, অথবা release-এর জন্য **নির্দিষ্ট সময়ে চালান** খুলে checklist সবুজ হলে **Arm once** দিন। Railway tab সামনে রাখুন (অন্য tab-এ গেলে Auto Retry বিরতিতে যায়) আর PC-র clock synced রাখুন।
+6. **এখন Run করুন** দিন (বা Alt+Shift+R), অথবা release-এর জন্য **নির্দিষ্ট সময়ে চালান** খুলে checklist সবুজ হলে **Arm once** দিন। Arm সাইটের ঘড়ি মেপে সেই সময়ে চলে। Railway tab সামনে রাখুন (অন্য tab-এ গেলে Auto Retry বিরতিতে যায়)।
 7. Checkout-এ পৌঁছালে OTP, যাত্রীর তথ্য আর payment নিজে সম্পন্ন করুন।
 
 > **Auto Retry সম্পর্কে:** প্রতিটা চেষ্টায় সাইটে একটা সাধারণ Search page load হয়, আর দুই চেষ্টার মাঝে কমপক্ষে ২ সেকেন্ড বিরতি থাকে। আসল সাইটে ৩ সেকেন্ড বিরতিতে মোটামুটি প্রতি ৪–৫ সেকেন্ডে একবার search হয়। খুব ঘন ঘন search দিলে সাইট নিজের নিয়মে আপনাকে আটকে দিতে পারে। "Too many requests", queue বা verification দেখালে extension নিজেই থেমে যায়। প্রয়োজনের বেশি সময় চালু রাখবেন না।
@@ -88,7 +96,7 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 
 - CAPTCHA, queue, verification, login বা OTP bypass করে না। এগুলো দেখলে থেমে যায় এবং আপনাকে জানায়।
 - কোনো hidden বা private booking API ব্যবহার করে না; শুধু সাইটের দৃশ্যমান button আর dropdown।
-- Payment, passenger information বা credential নেয় না, save-ও করে না। Network-এ কিছু পাঠায় না।
+- Payment, passenger information বা credential নেয় না, save-ও করে না। নিজে থেকে network-এ যায় শুধু Arm-এর সময়, একই রেলওয়ে সাইটের ঘড়ি পড়তে: cookie ছাড়া `HEAD` request, শুধু `Date` header পড়ে।
 - একাধিক tab বা account থেকে একসঙ্গে booking করে না।
 - Permission শুধু `storage`। শুধু `https://eticket.railway.gov.bd/*` আর `https://train.shohoz.com/*`-এ চলে।
 
@@ -96,17 +104,19 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 
 ## ⚠️ Known issues
 
-আসল সাইটে v0.6.0 চালিয়ে পাওয়া সমস্যাগুলো (N1–N5) v0.6.1-এ ঠিক করা হয়েছে। v0.5.2-এর M4, H1, L1, L2 আর L3 ঠিক হয়েছিল v0.6.0-এ। বাকি আছে শুধু পর্যবেক্ষণ ও তথ্যের বিষয়গুলো: live site-এ seat map কোথায় render হয় (M3, diagnostics-এ এখন দেখা যায়), আর timing export-এর পুরোনো observer field (I1)। আসল সাইটে সিট select থেকে checkout পর্যন্ত সময় এখনো মাপা হয়নি। পুরো তালিকা আর প্রমাণ: **[docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)**।
+আসল সাইটে পাওয়া সমস্যাগুলো ঠিক হয়েছে: N1–N7 v0.6.1-এ, আর N8 (login থাকলেও checklist-এ "Login নিশ্চিত করা যায়নি") v0.7.0-এ। v0.5.2-এর M4, H1, L1, L2, L3 ঠিক হয়েছিল v0.6.0-এ, আর I1 v0.7.0-এ। বাকি শুধু পর্যবেক্ষণের বিষয়: live site-এ seat map কোথায় render হয় (M3, diagnostics-এ দেখা যায়)। আসল সাইটে সিট select থেকে checkout পর্যন্ত সময় এখনো মাপা হয়নি। পুরো তালিকা আর প্রমাণ: **[docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)**।
 
 ## ✅ Validation status
 
-- **171টি automated test pass** করে Node 20, 22 আর 24-এ (LinkeDOM synthetic DOM)। এর মধ্যে আছে card দেখে "টিকিট নেই" বোঝা, tab লুকালে বিরতি, I AGREE opt-in, Auto Retry, M4/H1/L2 regression, 2+2 সিট বাছাই আর Arm checklist-এর test। প্রতিটা push-এ GitHub Actions এগুলো আবার চালায়।
+- **192টি automated test pass** করে Node 20, 22 আর 24-এ (LinkeDOM synthetic DOM)। এর মধ্যে আছে backup পছন্দ, বগির অগ্রাধিকার, সাইটের ঘড়ির হিসাব, shortcut, card দেখে "টিকিট নেই" বোঝা, tab লুকালে বিরতি, I AGREE opt-in, Auto Retry, M4/H1/L2 regression, 2+2 সিট বাছাই আর Arm checklist-এর test। প্রতিটা push-এ GitHub Actions এগুলো আবার চালায়।
 - `npm run check` চালায় JavaScript syntax, manifest, permission, host, release allowlist, icon-এর আকার আর version-এর মিলের check।
-- Headless Chromium 141-এ একটা কাল্পনিক mock site-এ:
+- Chromium 141-এ একটা কাল্পনিক mock site-এ:
   - normal, stale-count আর ব্যস্ত page-এ পুরো flow চালানো হয়েছে।
+  - v0.7.0: প্রথম পছন্দে 0 টিকিট থাকলে backup-এ নতুন Search ছাড়াই 1.5 s-এ checkout; সাইটের ঘড়ি PC থেকে +5 s / −3 s হলেও Arm সাইটের সময়ে চলেছে (9 / 75 ms পরে); আসল X11 key press-এ তিনটা shortcut কাজ করেছে।
   - Auto Retry সফল: দুবার সিট নেই, তৃতীয় চেষ্টায় পাওয়া গেছে।
   - টানা ২০টা Continue-এ কোনো false error বা আটকে থাকা lock নেই।
   - Light/Dark দুই mode-এই screenshot দেখা হয়েছে।
+- **আসল সাইটে (v0.7.0, 13 Oct 2026):** backup তালিকায় search-এর সব ট্রেন·class এসেছে; সাইটের ঘড়ি "PC 0.9s এগিয়ে (±0.3s)", আলাদা HEAD request দিয়েও মিলেছে।
 - **আসল সাইটে (v0.6.1, 13 Oct 2026, নিজের login-এ, কোনো সিট select না করে):**
   - Disclaimer opt-in কাজ করেছে।
   - 0-টিকিট class-এ 200 সেকেন্ডে 43টা চেষ্টা হয়েছে, কোনো click হয়নি।
@@ -123,11 +133,11 @@ extension/            Installable MV3 extension (Load unpacked this folder, or u
   icons/              Extension icons (16/32/48/128 px)
   core.js             Pure seat-selection logic: best family group (pairs, compactness), quantity fallback, time gate
   site-adapter.js     Reads the railway page: journey, trains, coaches, seat map, blockers, checkout
-  engine.js           Booking sequence: train → class → coach discovery (stability-based) → sequential seats → Continue; retryable error codes
-  assistant.js        Panel UI (shadow DOM), Run/Arm/Stop, Auto Retry, Arm checklist, alerts, preview, diagnostics, timing export
-  background.js       Service worker: single run lock, Arm navigation resume, timing/handoff store
-  timing.js           Measurement recorder (instrumented time is NOT total extension time)
-tests/                171 Node tests (node:test + LinkeDOM fixtures)
+  engine.js           Booking sequence: targets (first choice + up to 2 backups) → train → class → coach discovery (priority, stability) → sequential seats → Continue; retryable error codes
+  assistant.js        Panel UI (shadow DOM), Run/Arm/Stop, Auto Retry, backups, coach priority, site clock for Arm, run timing line, shortcuts
+  background.js       Service worker: single run lock, Arm navigation resume, timing/handoff store, keyboard commands
+  timing.js           Measurement recorder and phase summary (instrumented time is NOT total extension time)
+tests/                192 Node tests (node:test + LinkeDOM fixtures)
 scripts/              check.cjs · benchmark.cjs · package.py (source ZIP) · package_extension.py (release ZIP)
 practice/             Offline practice site that runs the same code on a fictional railway page
 docs/                 User guide, install guide, architecture, known issues, audit, release notes
@@ -142,7 +152,7 @@ Module আর data flow-এর বিস্তারিত: [docs/ARCHITECTURE.m
 
 ```bash
 npm ci                                  # dev dependency: linkedom (tests only)
-npm test                                # 171 tests
+npm test                                # 192 tests
 npm run check                           # syntax, manifest, permissions, allowlist, version match
 node scripts/benchmark.cjs              # synthetic DOM-read call counts (not live ms)
 python3 scripts/package_extension.py    # dist/RAR-Rail-Assist-Pro-v<version>-extension.zip + SHA256SUMS.txt
@@ -152,8 +162,8 @@ Windows-এ `python3`-এর জায়গায় `python` লিখুন। Rele
 
 ## 🧭 Roadmap
 
-- **এর পরে:** আসল সাইটে কয়েকটা run-এর Timing ও Diagnostics JSON দেখে বগি switch আর settle-এর অপেক্ষা আরও tune করা।
-- **সম্ভাব্য feature (সিদ্ধান্ত বাকি):** বগির অগ্রাধিকার তালিকা, backup train, opt-in timing history (n≥20 হলে p50/p95)।
+- **এর পরে:** আসল সাইটে কয়েকটা run-এর panel-এর সময়ের লাইন আর Timing/Diagnostics JSON দেখে বগি switch আর settle-এর অপেক্ষা আরও tune করা।
+- **সম্ভাব্য feature (সিদ্ধান্ত বাকি):** opt-in timing history (n≥20 হলে p50/p95)।
 
 ## 📚 Documentation
 
@@ -171,7 +181,7 @@ Windows-এ `python3`-এর জায়গায় `python` লিখুন। Rele
 
 ## 🔒 Privacy
 
-আপনার journey-র পছন্দগুলো শুধু আপনার browser-এর `chrome.storage.local`-এ থাকে। Run lock, run status আর timing থাকে `chrome.storage.session`-এ, যা browser বন্ধ করলে মুছে যায়। Extension কোথাও কিছু পাঠায় না। Diagnostics বা Timing export-এ route, train, coach আর seat-এর তথ্য থাকতে পারে, তাই কাউকে শেয়ার করার আগে দেখে নিন।
+আপনার journey-র পছন্দগুলো শুধু আপনার browser-এর `chrome.storage.local`-এ থাকে। Run lock, run status আর timing থাকে `chrome.storage.session`-এ, যা browser বন্ধ করলে মুছে যায়। Extension কোথাও কিছু পাঠায় না; Arm-এর জন্য শুধু একই রেলওয়ে সাইটে cookie ছাড়া `HEAD` request দিয়ে সাইটের সময় পড়ে। Diagnostics বা Timing export-এ route, train, coach আর seat-এর তথ্য থাকতে পারে, তাই কাউকে শেয়ার করার আগে দেখে নিন।
 
 ## 📄 License
 
@@ -181,8 +191,8 @@ Windows-এ `python3`-এর জায়গায় `python` লিখুন। Rele
 
 ### English summary
 
-RAR Rail Assist Pro is a personal Manifest V3 extension for Chrome and Edge that helps a family book seats together on the official Bangladesh Railway e-ticket site. It detects the train, class, coach and seat map automatically. It picks the best 2–4 seats in one coach (the most adjacent pairs, then the most compact group) with at least one geometrically adjacent pair, falling back to an authorised smaller count when needed. With Auto Retry it runs a fresh search and tries again until the seats are found, the user presses Stop/Esc, or the chosen time limit ends. It never retries after a seat click or when the site shows a login, notice, queue or verification page. It clicks the site's own controls one seat at a time with fresh verification before each click, then presses **Continue Purchase** once. OTP, passenger details and payment always stay with the user. It requests only the `storage` permission and runs only on the two official hosts. It never bypasses CAPTCHA, queues or verification, and it makes no network calls of its own.
+RAR Rail Assist Pro is a personal Manifest V3 extension for Chrome and Edge that helps a family book seats together on the official Bangladesh Railway e-ticket site. It detects the train, class, coach and seat map automatically. It picks the best 2–4 seats in one coach (the most adjacent pairs, then the most compact group) with at least one geometrically adjacent pair, falling back to an authorised smaller count when needed. With Auto Retry it runs a fresh search and tries again until the seats are found, the user presses Stop/Esc, or the chosen time limit ends. It never retries after a seat click or when the site shows a login, notice, queue or verification page. It clicks the site's own controls one seat at a time with fresh verification before each click, then presses **Continue Purchase** once. OTP, passenger details and payment always stay with the user. Up to two backup train·class choices are checked on the same results page before a new search, and coaches can be given a check-first or skip list. Arm waits on the site's own clock, read from the HTTP `Date` header of cookie-less `HEAD` requests to the same official site; that is the only request the extension makes itself. The panel shows where each run's time went, and Alt+Shift+R / S / H run, stop and show or hide it. It requests only the `storage` permission and runs only on the two official hosts. It never bypasses CAPTCHA, queues or verification.
 
 **Download:** [latest extension ZIP](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/latest/download/RAR-Rail-Assist-Pro-extension.zip). Extract it, open `chrome://extensions` (or `edge://extensions`), turn on Developer mode, click **Load unpacked** and select the extracted folder.
 
-Not affiliated with Bangladesh Railway or Shohoz. No guarantee of seat or ticket availability. v0.6.1's no-ticket refresh, hidden-tab pause, disclaimer opt-in and Stop/Esc were checked on the live site; live seat selection and checkout timing are not yet measured. See [VALIDATION.md](VALIDATION.md) and [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+Not affiliated with Bangladesh Railway or Shohoz. No guarantee of seat or ticket availability. v0.7.0's backup lists and site clock and v0.6.1's no-ticket refresh, hidden-tab pause, disclaimer opt-in and Stop/Esc were checked on the live site; live seat selection and checkout timing are not yet measured. See [VALIDATION.md](VALIDATION.md) and [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).

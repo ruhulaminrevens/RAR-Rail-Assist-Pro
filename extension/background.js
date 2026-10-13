@@ -1,6 +1,7 @@
 'use strict';
 const allowed = url => { try { const u=new URL(url); return u.protocol==='https:' && ['eticket.railway.gov.bd','train.shohoz.com'].includes(u.hostname); } catch { return false; } };
 let queue = Promise.resolve();
+const COMMANDS=['run-now','stop-run','toggle-panel'];
 const timingTypes=['timing_save','timing_prepare','timing_dispatch','timing_claim','timing_cancel','timing_export'];
 const timingKey=id=>`railTimingTab:${id}`;
 const statusKey=id=>`railRunStatus:${id}`;
@@ -67,7 +68,7 @@ async function timingMessage(message,sender,lock){
     if(!rec.pending.landing)rec.pending.landing={wall:message.wall||now};
   }
   if(rec.pending?.state==='dispatched'&&rec.pending.landing&&rec.status!=='cancelled'){
-    rec.segments.push({schema:'rar-timing/0.2',revision:1,
+    rec.segments.push({schema:'rar-timing/0.3',revision:1,
       segment:{id:'handoff',kind:'handoff',path:'/booking/train/trip-info',started_wall:rec.pending.landing.wall},
       marks:[{name:'continue_dispatched_at',at:rec.pending.dispatched-rec.pending.landing.wall,wall:rec.pending.dispatched},
         {name:'handoff_observed_at',at:0,wall:rec.pending.landing.wall}],waits:[],
@@ -85,6 +86,13 @@ function searchIdentity(value){
   } catch{return null;}
 }
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  // The panel shows the keys Chrome really assigned: a suggested key that clashes with a browser shortcut is left empty.
+  if (message?.type === 'commands_get' && allowed(sender.url) && sender.tab?.id !== undefined) {
+    if (!chrome.commands?.getAll) { reply({ok:false}); return; }
+    chrome.commands.getAll().then(list => reply({ok:true,commands:list.filter(c=>COMMANDS.includes(c.name)).map(c=>({name:c.name,shortcut:String(c.shortcut||'')}))}))
+      .catch(() => reply({ok:false}));
+    return true;
+  }
   if (!allowed(sender.url) || sender.tab?.id === undefined || ![...timingTypes,'run_status_get','run_status_save','run_status_clear','acquire','heartbeat','release','navigate','claim_navigation'].includes(message?.type)) return;
   queue = queue.catch(()=>{}).then(async () => {
     const {railRunLock:lock} = await chrome.storage.session.get('railRunLock');
@@ -135,6 +143,13 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 });
 chrome.action.onClicked.addListener(tab => {
   if (tab.id !== undefined) chrome.tabs.sendMessage(tab.id,{type:'toggle'}).catch(()=>{});
+});
+// Keyboard shortcuts (chrome://extensions/shortcuts). Only forwarded to the active tab; a tab without the panel ignores it.
+chrome.commands?.onCommand.addListener((command, tab) => {
+  if (!COMMANDS.includes(command)) return;
+  const forward = id => chrome.tabs.sendMessage(id,{type:'command',command}).catch(()=>{});
+  if (tab?.id !== undefined) { forward(tab.id); return; }
+  chrome.tabs.query({active:true,lastFocusedWindow:true}).then(([t]) => { if (t?.id !== undefined) forward(t.id); }).catch(()=>{});
 });
 chrome.tabs.onRemoved.addListener(tabId => {
   queue = queue.catch(()=>{}).then(async()=>{
