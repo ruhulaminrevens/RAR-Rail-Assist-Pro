@@ -4,7 +4,7 @@
   const bootMs=globalThis.performance?.now?.()??0; // ms since this page's navigation started
   const loc=location.protocol==='file:'&&globalThis.RRPractice?.location?globalThis.RRPractice.location:location;
   const C=globalThis.RRCore,A=globalThis.RRAdapter,adapter=A.create({document,location:loc});
-  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.7.0';
+  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.7.1';
   const key=`rarRailAuto2:${loc.hostname}`,stored=(await chrome.storage.local.get(key))[key]||{};
   // The disclaimer opt-in is one decision for both official hosts (same railway e-ticket terms), unlike per-host preferences.
   const AGREE_KEY='rarRailAgree',agreeShared=(await chrome.storage.local.get(AGREE_KEY))[AGREE_KEY];
@@ -439,12 +439,16 @@
     check(runEpoch);const b=adapter.blocker();if(b)throw new Error(b.message);
     if(!e?.isConnected||e.disabled||e.getAttribute('aria-disabled')==='true')throw new Error('The website control is not ready.');
     if(C.isProtectedAction(adapter.text(e)))throw new Error('এই ধাপ সাইটে নিজে সম্পূর্ণ করুন।');
+    const center=()=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+    const hit=()=>{const r=e.getBoundingClientRect();let top=null;const oldPointer=host.style.pointerEvents;
+      try{host.style.pointerEvents='none';top=r.width&&r.height?document.elementFromPoint(r.x+r.width/2,r.y+r.height/2):null;}finally{host.style.pointerEvents=oldPointer;}
+      return !!top&&(top===e||e.contains(top));};
     const before=e.getBoundingClientRect();
-    if(!(before.width&&before.height&&before.x>=0&&before.y>=0&&before.x+before.width<=globalThis.innerWidth&&before.y+before.height<=globalThis.innerHeight))
-      e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
-    const r=e.getBoundingClientRect();let top=null,oldPointer=host.style.pointerEvents;
-    try{host.style.pointerEvents='none';top=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);}finally{host.style.pointerEvents=oldPointer;}
-    if(!r.width||!r.height||!top||!(top===e||e.contains(top)))throw new Error('Railway control-টি অন্য site element দিয়ে ঢাকা বা inactive। Notice/modal বন্ধ করে আবার Run দিন।');e.click();
+    if(!(before.width&&before.height&&before.x>=0&&before.y>=0&&before.x+before.width<=globalThis.innerWidth&&before.y+before.height<=globalThis.innerHeight))center();
+    // The official site keeps a fixed header (z-index 999) at the top: a control scrolled under it is "inside the
+    // viewport" but covered. Bring it to the middle once and test again; a real modal or notice still covers it there.
+    let free=hit();if(!free){center();free=hit();}
+    if(!free)throw new Error('Railway control-টি অন্য site element দিয়ে ঢাকা বা inactive। Notice/modal বন্ধ করে আবার Run দিন।');e.click();
   }
   function showRetry(r,extra=''){
     if(!r||r.attempt<=1&&!extra){$('retryInfo').hidden=true;return;}

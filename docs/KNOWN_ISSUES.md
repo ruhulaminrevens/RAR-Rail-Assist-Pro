@@ -4,6 +4,12 @@ Sources: the independent audit of v0.5.2 (13 October 2026, report V2; summary an
 and the live-site runs of v0.6.0, v0.6.1 and v0.7.0 (13 October 2026). None of these ever caused a wrong seat click or
 touched payment.
 
+## Found on the live site, fixed in v0.7.1
+
+| ID | Severity | Problem in v0.7.0 (and earlier) | v0.7.1 |
+|---|---|---|---|
+| N9 | High | The official site has a fixed header (`header.new-header`, z-index 999, 86 px). A control under it was inside the viewport, so it was not scrolled, and the click check found the header on top: the run stopped with "Railway control-টি অন্য site element দিয়ে ঢাকা বা inactive". It could happen on every run whose BOOK NOW, train title or seat sat under the header. Never seen earlier because no earlier live run had tickets on the card. No seat was selected. | **Fixed.** A covered control is centred once and tested again; a modal or backdrop still stops. Chromium mock with the same header: v0.7.0 stopped, v0.7.1 reached checkout (2.7 s). |
+
 ## Found on the live site, fixed in v0.7.0
 
 | ID | Severity | Problem in v0.6.1 | v0.7.0 |
@@ -49,7 +55,9 @@ disclaimer button for the user who enables it; see [ARCHITECTURE](ARCHITECTURE.m
 
 v0.6.1 was checked on the live site without selecting a real seat: the disclaimer opt-in, the no-ticket refresh loop,
 the hidden-tab pause, Stop and Esc, and the train list (including 10002). v0.7.0 added the backup lists and the site-clock
-reading on the live site. Real seat selection, Continue and checkout on
+reading on the live site. The user's first live run with tickets found N9 (fixed in v0.7.1), and the live seat map was
+then read without clicking: its structure matches the adapter. A live run from BOOK NOW through seat selection to
+checkout has still not been observed with v0.7.1. Real seat selection, Continue and checkout on
 the live site were deliberately not run, because they hold real seats; they are verified on the mock. Two behaviours
 still need live data from real seat-map runs before further tuning:
 

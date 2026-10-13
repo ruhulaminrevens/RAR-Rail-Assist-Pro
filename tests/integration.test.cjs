@@ -10,7 +10,9 @@ async function harness(options={}){
   if(!original.set)Object.defineProperty(proto,'value',{configurable:true,get:original.get,set(value){for(const o of this.querySelectorAll('option'))o.removeAttribute('selected');const o=[...this.querySelectorAll('option')].find(o=>o.value===String(value));if(o)o.setAttribute('selected','');}});
   window.HTMLElement.prototype.getBoundingClientRect=function(){return f.rect(this);};
   window.HTMLElement.prototype.scrollIntoView=function(){pointTarget=this;};
-  document.elementFromPoint=()=>pointTarget;
+  // options.viewport: a real viewport with the site's fixed header on top (it covers whatever has not been centred).
+  let header=null;if(options.viewport){header=document.createElement('header');header.className='new-header';document.body.prepend(header);}
+  document.elementFromPoint=()=>pointTarget??header;
   Object.defineProperty(document,'visibilityState',{value:'visible',writable:true});
   if(options.maps)document.querySelector('#select-bogie').addEventListener('change',e=>f.select(e.target.value));
   const location=f.location;location.assign=value=>messages.push({type:'assigned',target:value});location.reload=()=>messages.push({type:'reload'});
@@ -35,7 +37,7 @@ async function harness(options={}){
   const fetchCalls=[];
   const fetch=options.serverSkew===undefined?undefined:async(url,init)=>{fetchCalls.push({url:String(url),method:init?.method,credentials:init?.credentials});
     return {headers:{get:k=>k.toLowerCase()==='date'?new Date(Math.floor((now+options.serverSkew)/1000)*1000).toUTCString():null}};};
-  const context=vm.createContext({fetch,document,location,chrome,RRCore:C,RRAdapter:{...A,create:()=>f.adapter},RREngine:E,RRTiming:T,navigator:{userAgent:'synthetic-full-integration'},innerWidth:undefined,innerHeight:undefined,console:{warn:(...s)=>errors.push(s.join(' '))},Date:Clock,URL,Blob,crypto:{randomUUID:()=>`token-${++serial}`},HTMLSelectElement:window.HTMLSelectElement,Event:window.Event,performance:{now:()=>now},
+  const context=vm.createContext({fetch,document,location,chrome,RRCore:C,RRAdapter:{...A,create:()=>f.adapter},RREngine:E,RRTiming:T,navigator:{userAgent:'synthetic-full-integration'},innerWidth:options.viewport?.w,innerHeight:options.viewport?.h,console:{warn:(...s)=>errors.push(s.join(' '))},Date:Clock,URL,Blob,crypto:{randomUUID:()=>`token-${++serial}`},HTMLSelectElement:window.HTMLSelectElement,Event:window.Event,performance:{now:()=>now},
     MutationObserver:class{constructor(cb){this.cb=cb;}observe(){mutations.push(this);}disconnect(){this.dead=true;}},addEventListener:()=>{},setTimeout:(fn,ms)=>{const id=++serial;timers.set(id,{fn,at:now+ms,repeat:0});return id;},clearTimeout:id=>timers.delete(id),setInterval:(fn,ms)=>{const id=++serial;timers.set(id,{fn,at:now+ms,repeat:ms});return id;},clearInterval:id=>timers.delete(id)});
   const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));};
   vm.runInContext(fs.readFileSync(require.resolve('../extension/assistant.js'),'utf8'),context);await settle();
@@ -365,6 +367,16 @@ test('v0.7.0: page load is in the time split only when the run itself opened the
  assert.match(resumed.$('status').textContent,/\nসময়: পেজ লোড [\d.]+s · /,resumed.$('status').textContent);
  const own=await harness();own.choose();await own.$('run').onclick();await own.settle();
  assert.doesNotMatch(own.$('status').textContent,/পেজ লোড/);
+});
+test('v0.7.1 live: a control under the site\'s fixed header is centred and clicked; a real overlay still stops',async()=>{
+ // Live 13 Oct 2026: Book Now sat under header.new-header (position fixed, z-index 999) after a scroll-restored reload.
+ const h=await harness({viewport:{w:1280,h:800}});h.choose();await h.$('run').onclick();await h.settle();
+ assert.deepEqual(h.errors,[]);assert.deepEqual(h.calls,['seat:GA-1','seat:GA-2','continue']);
+ const blocked=await harness({viewport:{w:1280,h:800}});blocked.choose();
+ const overlay=blocked.document.createElement('div');overlay.className='cdk-overlay-backdrop';blocked.document.body.append(overlay);
+ blocked.document.elementFromPoint=()=>overlay; // a modal covers the middle of the page too
+ await blocked.$('run').onclick();await blocked.settle();
+ assert.match(blocked.$('status').textContent,/অন্য site element দিয়ে ঢাকা/);assert.deepEqual(blocked.calls,[]);
 });
 test('v0.7.0: shortcuts run, stop and toggle exactly like the panel buttons',async()=>{
  const h=await harness({...noTickets});h.choose();

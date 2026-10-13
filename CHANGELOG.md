@@ -1,5 +1,15 @@
 # Version history
 
+## 0.7.1 — Fix: controls under the site's fixed header · 13 October 2026
+
+### Fixed
+- **N9:** a run stopped with "Railway control-টি অন্য site element দিয়ে ঢাকা বা inactive" when the control to click (BOOK NOW, the train card title or a seat) lay under the official site's fixed header (`header.new-header`, `position: fixed`, z-index 999, 86 px). The click check only scrolled controls that were outside the viewport, so a control under the header counted as visible and the header won the `elementFromPoint` test. Now a covered control is scrolled to the middle of the viewport once and tested again; a control still covered there (a modal, notice or backdrop) stops the run as before. Found on the user's own live run (13 Oct 2026, RANGPUR EXPRESS (771), SNIGDHA, 6 tickets on the card): the first live run with tickets, which stopped at a click before the seat map after 8.5 s in the train-and-class step (the site keeps BOOK NOW disabled until its own browser check finishes; that wait is the likely cause of the 8.5 s, not measured). No seat was selected.
+
+### Validation
+- 193 automated tests: a header covering every control until it is centred (v0.7.0 fails it; v0.7.1 reaches checkout), and a backdrop covering the middle of the page still stops without any click.
+- Real Chromium, live-shaped mock with a fixed 86 px header and the 771 card scrolled under it on every page load: v0.7.0 stopped with the same message as on the live site; v0.7.1 reached checkout in 2692 ms, and with two empty searches first in 9205 ms. Unchanged: normal 1389 ms, stale counts 2140 ms, busy page 1520 ms, backup 1422 ms, Auto Retry 9215 ms.
+- Live site, read-only on the user's open seat map (GHA): 55 visible seat buttons (`button.btn-seat` with `seat-available` / `seat-booked`; 25 hidden empty spacers with `visibility: hidden`), coach `select#select-bogie` ("GA - 0 Seat(s)", "GHA - 6 Seat(s)"), the Class/Seats/Fare summary table and one Close link. This matches what the adapter reads. Free seats: GHA-1, 2, 3, 21, 22, 23.
+
 ## 0.7.0 — Backup choices, coach priority, site clock, run timing, shortcuts · 13 October 2026
 
 ### Added

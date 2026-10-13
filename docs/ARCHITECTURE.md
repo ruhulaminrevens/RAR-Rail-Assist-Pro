@@ -1,4 +1,4 @@
-# Architecture — RAR Rail Assist v0.7.0
+# Architecture — RAR Rail Assist v0.7.1
 
 A Manifest V3 extension with no build step. The five content scripts are injected in this order on the two official hosts
 (`document_idle`, top frame only): `timing.js → core.js → site-adapter.js → engine.js → assistant.js`. A service worker
@@ -55,7 +55,7 @@ Outcomes are kept separate on purpose: *seat acknowledged*, *selection verified*
   The one exception is opt-in and default off: with **সাইটের Disclaimer-এ I AGREE নিজে চাপুক** enabled by the user, the
   panel clicks the site's disclaimer button only (inside `app-disclaimer-modal` / `.disclaimer-bottom-sheet`), only when
   visible and not covered, at most 3 times per page. It never applies to any other agree, notice or charge dialog.
-- Before each click, `elementFromPoint` checks that no site overlay covers the control. The panel itself is excluded from this check.
+- Before each click, `elementFromPoint` checks that no site overlay covers the control. The panel itself is excluded from this check. If the control is covered (for example by the site's fixed header, `header.new-header`, z-index 999), it is scrolled to the middle of the viewport once and checked again; a control still covered there (a modal or notice) stops the run.
 - An unknown seat state is never treated as available; green "In Progress" seats count as blocked.
 - Once a seat click starts, the target count is frozen. A conflict stops the run: no automatic deselect, retry or smaller purchase.
 
@@ -81,4 +81,4 @@ Every message is accepted only from the two allowed HTTPS hosts and only with a 
 ## Known design limitations
 
 See [KNOWN_ISSUES.md](KNOWN_ISSUES.md). v0.6.0 fixes the v0.5.2 issues M4, H1, L1 and L2; v0.6.1 fixes the live-site
-issues N1–N7; v0.7.0 fixes N8 and I1. The coach order and stability windows still need live-site timing data from real seat-map runs.
+issues N1–N7; v0.7.0 fixes N8 and I1; v0.7.1 fixes N9. The coach order and stability windows still need live-site timing data from real seat-map runs.

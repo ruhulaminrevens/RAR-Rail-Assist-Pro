@@ -1,5 +1,31 @@
 # Validation
 
+## v0.7.1 — 13 October 2026
+
+- **Cause (live):** the user's own run on eticket.railway.gov.bd (Dhaka → Santahar, 23 Oct, RANGPUR EXPRESS (771),
+  SNIGDHA with 6 tickets on the card, 4 seats, close rows on) stopped with "Railway control-টি অন্য site element দিয়ে ঢাকা
+  বা inactive" after "ট্রেন ও class 8.5s" and 2 Auto Retry attempts in 12 s. No seat was selected (the site's Seat
+  Details were empty). Read-only checks on that page found one fixed element, `header.new-header` (position fixed,
+  z-index 999, 0–86 px), and `history.scrollRestoration = 'manual'` (the site sets the scroll position itself).
+- **Tests:** 193 pass (192 + 1 new with two cases): with a viewport and a header covering every control until it is
+  centred, the run selects GA-1 and GA-2 and presses Continue (fails on v0.7.0); a backdrop covering the middle of the
+  page still stops the run with no click.
+- **Real Chromium 141, live-shaped mock with a fixed 86 px header** and the 771 card scrolled under it on every load:
+
+  | Build | Result |
+  |---|---|
+  | v0.7.0 | Stopped: "Railway control-টি অন্য site element দিয়ে ঢাকা বা inactive" (same as live) |
+  | v0.7.1 | Checkout in 2692 ms; with two empty searches first, checkout in 9205 ms (3 search loads) |
+
+  Unchanged on v0.7.1: normal 1389 ms, stale counts 2140 ms, 60 fps page 1520 ms, backup 1422 ms (no new search),
+  Auto Retry without the header 9215 ms.
+- **Live seat map, read-only** (the GHA map the user had open; nothing clicked): 55 visible `button.btn-seat` elements
+  with `seat-available` or `seat-booked` (booked ones disabled), 25 empty spacer buttons with `visibility: hidden`
+  (ignored by the adapter's visibility filter), 55 unique labels, coach `select#select-bogie` with "GA - 0 Seat(s)" and
+  "GHA - 6 Seat(s)", one Class/Seats/Fare table, one Close link. Legend: Available white, Selected rgb(56, 76, 107),
+  In Progress rgb(97, 158, 11), Booked rgb(226, 138, 43). Free: GHA-1, 2, 3, 21, 22, 23.
+- **Not established:** a live run from BOOK NOW through seat selection to checkout with v0.7.1.
+
 ## v0.7.0 — 13 October 2026
 
 - **Tests:** 192 automated tests pass on Node 20, 22 and 24 (171 earlier + 21 new):
