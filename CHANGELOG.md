@@ -1,5 +1,33 @@
 # Version history
 
+## 0.6.0 — Faster, better seats, Auto Retry · 13 October 2026
+
+### Added
+- New panel design: a signal-lamp status board (green = running/success, amber = waiting/Auto Retry, red = stopped), seat-count buttons with seat glyphs, light/dark mode, text at 12.5 px or larger, and a matching mini bar. No animation loop; reduced motion respected.
+- **Auto Retry** (on by default): when no acceptable group exists in any single coach, the panel waits 2/3/5/10 s, runs a fresh official search and tries again. It stops when seats are found, on Stop/Esc, or at a 10/30/60-minute limit (or never, if chosen). It retries only failures before any seat click, with nothing selected and no login, notice, queue or verification page. The engine marks errors with codes (`no_group`, `not_ready`, `seat_gone`, `blocker`, `journey`) and `afterClick`.
+- **Arm checklist**: journey/route, train, release time and site blockers are checked before Arm is enabled. Login detection and the Auto Retry setting are shown as information.
+- **Alerts**: a short success or stop tone (best effort under browser autoplay rules) and a ✅/⚠️ tab-title marker.
+
+### Improved
+- Family group choice inside a coach now prefers the most adjacent pairs, then the most compact group, then the front-most option (e.g. 2+2 for four seats, a full three-seat block for three). Feasibility is unchanged and a geometric pair is still mandatory and clicked first.
+- Coach switching waits for the map to be unchanged for 80 ms instead of a fixed 150 ms. The suspicious-map settle needs 240 ms in total instead of 2 × 160 ms after the 150 ms check (cap 1600 ms).
+- Coach discovery order: coaches advertised to fit the request, the open coach first, then the coaches advertising more seats.
+- The Continue handoff intent is prepared while the site enables Continue. It still completes, and the selection is re-verified, before the click.
+- Adapter reads: the cheap text test runs before the layout-reading visibility check, and only the requested train's card is built. Outputs are identical; DOM visibility reads per check drop from 277–579 to 134–214 in the Chromium benchmark.
+- Mutation wakes are spaced at least 25 ms apart. Wait and panel observers watch `<body>`.
+
+### Fixed
+- M4: the expected Continue navigation no longer records "Tab আড়ালে গেছে" or leaks the run lock. The background records `continue_dispatched` and frees the lock on dispatch, and a late cancel cannot downgrade a handoff.
+- H1: heartbeats no longer shorten a pending Arm/retry navigation window.
+- L1: the checkout coach label is read from the innermost element.
+- L2: the same tab may replace its own stale lock when no resume is pending.
+- Timing: coach stability and settle are recorded as waits, the handoff keeps `continue_dispatched_at` and `dispatch_to_checkout_ms`, and exports include `boot_ms`, the retry attempt and wake sources. The unused `timingMode` setting is removed.
+
+### Validation
+- 146 automated tests (129 earlier + 17 new) on Node 20/22/24; `npm run check` now also checks that the panel's fallback version matches the manifest.
+- Headless Chromium 141 on a fictional mock site: the normal, stale-count, busy-page, dark-mode and Auto Retry (third attempt) flows reached checkout 3/3. 20 back-to-back Continue runs gave 0 false errors and 0 leftover locks. The offline practice page also works.
+- Live-site timing, Eid load and ticket issuance are not verified.
+
 ## Repository — RAR-Rail-Assist-Pro · 13 October 2026
 
 - v0.5.2 imported unchanged: every v0.5.2 file in `extension/`, `tests/`, `scripts/` and `practice/` is byte-identical to the v0.5.2 release (`scripts/` only gains `package_extension.py`).

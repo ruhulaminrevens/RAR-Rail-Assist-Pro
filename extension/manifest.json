@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "RAR Rail Assist",
-  "version": "0.5.2",
-  "description": "Personal railway assistant with automatic train, coach and seat detection. Uses the normal site checkout.",
+  "version": "0.6.0",
+  "description": "Personal railway assistant: finds the best side-by-side family seats in one coach, with Auto Retry. Uses the normal site checkout.",
   "permissions": [
     "storage"
   ],

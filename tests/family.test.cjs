@@ -49,3 +49,34 @@ test('fresh snapshots read changed legend, geometry and replaced nodes',()=>{
 test('booking error diagnostics identify page without train mismatch',()=>{
  const f=fixture({url:'https://eticket.railway.gov.bd/booking/train/error'});const d=f.adapter.diagnostics('771');assert.equal(d.pageType,'booking_error');assert.equal(d.hasSeatMap,false);assert.equal(d.seatError,undefined);
 });
+
+// --- v0.6.0: best group inside one coach ---
+const grid=(rows,cols=[0,45,150,195])=>rows.flatMap((r,ri)=>r.map((state,ci)=>({id:`KA-${ri*cols.length+ci+1}`,coach:'KA',state,x:cols[ci],y:ri*45,w:35,h:35})));
+const A_='available',B_='booked';
+test('4 seats prefer two side-by-side pairs over a pair plus single seats',()=>{
+ const map=grid([[A_,A_,A_,B_],[A_,A_,B_,A_],[B_,A_,A_,A_]]);const g=C.chooseSeats(map,4,'family');
+ assert.deepEqual(g.seats.map(s=>s.id),['KA-1','KA-2','KA-5','KA-6']);assert.equal(g.adjacentPairs,2);
+});
+test('3 seats take a full three-seat row block when one exists',()=>{
+ const map=grid([[A_,A_,B_,A_,A_],[A_,A_,A_,B_,B_]],[0,45,90,195,240]);const g=C.chooseSeats(map,3,'family');
+ assert.deepEqual(g.seats.map(s=>s.id),['KA-6','KA-7','KA-8']);assert.equal(g.kind,'adjacent');
+});
+test('2 seats still take the front-most, left-most pair',()=>{
+ const map=grid([[B_,A_,A_,A_],[A_,A_,B_,B_]]);assert.deepEqual(C.chooseSeats(map,2,'family').seats.map(s=>s.id),['KA-3','KA-4']);
+});
+test('engine marks no-group failures retryable and anything after a seat click not retryable',async()=>{
+ const f=fixture({maps:{GA:['available','booked','available']}});
+ const e1=await E.create(f.adapter,f.driver).run({...f.plan,count:2,mode:'family'}).catch(e=>e);
+ assert.equal(e1.code,'no_group');assert.equal(e1.retryable,true);assert.deepEqual(f.calls,[]);
+ const g=fixture({maps:{GA:['available','available']},conflict:'GA-2'});
+ const e2=await E.create(g.adapter,g.driver).run({...g.plan,mode:'family'}).catch(e=>e);
+ assert.equal(e2.afterClick,true);assert.equal(e2.retryable,false);
+ const h=fixture({extraDialog:true,maps:{GA:['booked'],XTR2:['available','available']}});
+ const e3=await E.create(h.adapter,h.driver).run({...h.plan,mode:'family',includeExtra:true}).catch(e=>e);
+ assert.equal(e3.code,'blocker');assert.equal(e3.retryable,false);
+});
+test('coach discovery tries the coach advertising the most seats first after the open coach',async()=>{
+ const f=fixture({maps:{GA:['booked'],HA:['available','available'],UMA:['available','available']},advertisedCounts:{GA:0,HA:2,UMA:6}});
+ const r=await E.create(f.adapter,f.driver).run({...f.plan,mode:'family',count:2});
+ assert.equal(r.coach,'UMA');assert.ok(!f.calls.includes('coach:HA'));
+});

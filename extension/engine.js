@@ -3,19 +3,44 @@
   const C=root.RRCore||(typeof require==='function'?require('./core.js'):null);
   const A=root.RRAdapter||(typeof require==='function'?require('./site-adapter.js'):null);
   const TM=root.RRTiming||(typeof require==='function'?(()=>{try{return require('./timing.js');}catch{return null;}})():null);
+
+  /* Error codes let the panel decide whether an Auto Retry is safe. Only failures that happen before any seat
+     click, with nothing selected on the site, are ever retried; the panel re-checks the page before retrying. */
+  const RETRYABLE=new Set(['no_group','not_ready','seat_gone']);
+  const fail=(code,message)=>Object.assign(new Error(message),{code});
+
+  // Coach-map stability. A map counts as settled when its fingerprint (ids, states, geometry) stays unchanged
+  // for the given time; DOM changes wake the re-check early, a 100 ms fallback covers silent updates.
+  const SWITCH_STABLE_MS=80;    // after changing coach (was a fixed 150 ms sleep + one re-read)
+  const SETTLE_STABLE_MS=240;   // a suspicious map (unknown states or fewer seats than advertised); was 2 x 160 ms
+  const SETTLE_MAX_MS=1600;
+  const SWITCH_MAX_MS=1500;
+
   function create(adapter,driver){
     const attempt=fn=>{try{return fn();}catch{return null;}};
-    /* Phase 0 instrumentation. The POLL still decides every wait; the observer only records
-       what it saw and when. Removing the recorder must not change a single booking action. */
     const T=driver.timing||(TM?TM.noop():{mark(){},leaf(){},beginWait(){return{};},pollEval(){},
-      observerEval(){},readyPolled(){},readyObserved(){},endWait(){}});
+      observerEval(){},wake(){},readyPolled(){},readyObserved(){},endWait(){}});
     const hr=typeof driver.hrnow==='function'?driver.hrnow:driver.now;
     const timed=(kind,fn)=>{const s=hr();try{return fn();}finally{T.leaf(kind,hr()-s);}};
+    // Wait for a DOM change (optionally inside `root`) or `ms`; resolves 'mutation' or 'timeout'.
+    const change=async(ms,root)=>{
+      if(driver.waitChange){const r=await driver.waitChange(ms,root);return r==='mutation'?'mutation':'timeout';}
+      await driver.sleep(ms);return 'timeout';
+    };
     async function run(plan){
       const {requested,minimum}=C.seatRange(plan.count,plan.minCount??plan.count,plan.mode);if(!/^\d{3,4}$/.test(String(plan.trainId)))throw new Error('Choose the intended train first.');
-      T.mark('run_started',{count:requested,minCount:minimum,mode:plan.mode,coach:plan.coach,advance:!!plan.advance});
-      const assert=()=>{driver.check();const b=adapter.blocker();if(b)throw new Error(b.message);
-        const current=adapter.journey()?.trip;if(!A.sameTrip(current,plan.trip))throw new Error('Journey changed. No further seats will be clicked.');};
+      T.mark('run_started',{count:requested,minCount:minimum,mode:plan.mode,coach:plan.coach,advance:!!plan.advance,attempt:plan.retry?.attempt||1});
+      let clicked=false;
+      try{
+        return await body();
+      }catch(e){
+        if(clicked)e.afterClick=true;
+        e.retryable=!e.afterClick&&RETRYABLE.has(e.code);
+        throw e;
+      }
+      async function body(){
+      const assert=()=>{driver.check();const b=adapter.blocker();if(b)throw fail('blocker',b.message);
+        const current=adapter.journey()?.trip;if(!A.sameTrip(current,plan.trip))throw fail('journey','Journey changed. No further seats will be clicked.');};
       const wait=async(fn,label,ms=25000)=>{
         const w=T.beginWait(label);
         const end=driver.now()+ms;let last='';
@@ -26,17 +51,17 @@
             try{v=fn();}catch(e){last=e.message;}
             T.pollEval(w,hr()-s);
             if(v){T.readyPolled(w);T.endWait(w,'resolved');return v;}
-            await (driver.waitChange?driver.waitChange(100):driver.sleep(100));
+            T.wake(w,await change(100));
           }
           T.endWait(w,'timeout');
-          throw new Error(`${label} did not become ready. ${last}`);
+          throw fail('not_ready',`${label} did not become ready. ${last}`);
         }catch(e){
           if(!w.outcome)T.endWait(w,/^Stopped\.$/.test(e.message)?'aborted':'error');
           throw e;
         }
       };
       const ready=e=>e&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&adapter.visible(e);
-      assert();if(adapter.selectedAnywhere().length)throw new Error('সিট আগে থেকেই selected আছে। সেগুলো নিয়ে Continue করুন, অথবা নিজে deselect করে নতুন Run দিন।');
+      assert();if(adapter.selectedAnywhere().length)throw new Error('সিট আগে থেকেই selected আছে। সেগুলো নিয়ে Continue করুন, অথবা নিজে deselect করে নতুন Run দিন।');
       driver.progress('আপনার নির্দিষ্ট ট্রেন ও class খুঁজছি…','train_search');
       const t=await wait(()=>adapter.train(plan.trainId),'Train');
       T.mark('train_found',{trainId:plan.trainId});
@@ -58,41 +83,54 @@
       let choices=plan.coach&&plan.coach!=='auto'?all.filter(o=>o.name===plan.coach):all.filter(o=>plan.includeExtra||!o.extra);
       const excludedExtra=(!plan.coach||plan.coach==='auto')&&!plan.includeExtra?all.filter(o=>o.extra):[];
       // Advertised counts only rank discovery. They may be stale, so they never exclude a coach.
-      choices.sort((a,b)=>Number(b.count===null||b.count>=requested)-Number(a.count===null||a.count>=requested)||
-        Number(b.value===snapshot.coach.value)-Number(a.value===snapshot.coach.value));
-      if(!choices.length)throw new Error(excludedExtra.length?`সাধারণ বগি নেই। ${excludedExtra.map(o=>o.name).join(', ')} XTR বগি আছে, কিন্তু Auto-তে XTR বন্ধ। চাইলে “Auto-তে XTR বগিও খুঁজুন” চালু করুন। কোনো সিট click করা হয়নি।`:`No eligible coach: একই বগিতে সর্বনিম্ন ${minimum}টি সিট পাওয়া যাচ্ছে না। কোনো সিট click করা হয়নি।`);
+      // Order: coaches advertised to fit the request, the open coach first (no switch), then more advertised seats.
+      const fits=o=>o.count===null||o.count>=requested;
+      choices.sort((a,b)=>Number(fits(b))-Number(fits(a))||
+        Number(b.value===snapshot.coach.value)-Number(a.value===snapshot.coach.value)||
+        (b.count??Infinity)-(a.count??Infinity));
+      if(!choices.length)throw fail('no_group',excludedExtra.length?`সাধারণ বগি নেই। ${excludedExtra.map(o=>o.name).join(', ')} XTR বগি আছে, কিন্তু Auto-তে XTR বন্ধ। চাইলে “Auto-তে XTR বগিও খুঁজুন” চালু করুন। কোনো সিট click করা হয়নি।`:`No eligible coach: একই বগিতে সর্বনিম্ন ${minimum}টি সিট পাওয়া যাচ্ছে না। কোনো সিট click করা হয়নি।`);
       let group=null,fallback=null,lastError='';
       const mapStatus=s=>{
         const c=s.counts||{available:s.items.filter(x=>x.state==='available').length,selected:s.items.filter(x=>x.state==='selected').length,blocked:s.items.filter(x=>x.state==='blocked').length,unknown:s.unknown||0};
         if(c.unknown)return `Map-এ ${s.items.length}টি seat পাওয়া গেছে, কিন্তু ${c.unknown}টির state নির্ভরযোগ্যভাবে পড়া যায়নি। কোনো অনুমান করা হয়নি।`;
         return `খোলা map-এ Available ${c.available}টি; Booked / In Progress ${c.blocked}টি।`;
       };
-      const settleMap=async option=>{
+      // Re-read the open map until its fingerprint has been unchanged for `stableMs` (counting from `since`).
+      const stabilize=async(label,stableMs,maxMs,since)=>{
+        const w=T.beginWait(label);const end=driver.now()+maxMs;let changedAt=since??driver.now();
+        try{
+          while(driver.now()<end){
+            const left=stableMs-(driver.now()-changedAt);
+            if(left<=0){T.readyPolled(w);T.endWait(w,'resolved');return changedAt;}
+            T.wake(w,await change(Math.min(100,left),snapshot.map?.isConnected?snapshot.map:undefined));
+            assert();
+            const s=hr();const next=adapter.seats(plan.trainId);T.pollEval(w,hr()-s);
+            if(next.coach.value!==snapshot.coach.value)throw fail('not_ready','Coach changed while its map was loading.');
+            if(next.fingerprint!==snapshot.fingerprint)changedAt=driver.now();
+            snapshot=next;
+          }
+          T.endWait(w,'timeout');return changedAt; // proceed with the latest fresh read, as before
+        }catch(e){if(!w.outcome)T.endWait(w,/^Stopped\.$/.test(e.message)?'aborted':'error');throw e;}
+      };
+      const settleMap=async(option,stableSince)=>{
         const c=snapshot.counts||{};
         const suspicious=(snapshot.unknown||0)>0||((c.available||0)<minimum&&(option.count===null||option.count>=minimum));
         if(!suspicious)return;
         driver.progress(`Seat map স্থির হওয়ার অপেক্ষা: ${option.name}`,'coach_scan');
-        let previous=snapshot.fingerprint,stable=0;
-        const end=driver.now()+1600;
-        while(driver.now()<end&&stable<2){
-          await driver.sleep(160);assert();
-          const next=timed('adapter.seats',()=>adapter.seats(plan.trainId));
-          if(next.coach.value!==option.value)throw new Error('Coach changed while its map was loading.');
-          stable=next.fingerprint===previous?stable+1:0;previous=next.fingerprint;snapshot=next;
-        }
+        await stabilize('Map settle',SETTLE_STABLE_MS,SETTLE_MAX_MS,stableSince);
       };
       const openCoach=async option=>{
         assert();snapshot=timed('adapter.seats',()=>adapter.seats(plan.trainId));
         if(snapshot.items.some(x=>x.state==='selected'))throw new Error('A seat was selected outside this run. Check the page.');
+        let stableSince;
         if(snapshot.coach.value!==option.value){
           const old=snapshot.fingerprint;driver.progress(`বগি দেখছি: ${option.name}`,'coach_scan');await driver.select(snapshot.control,option.value);
           T.mark('action_dispatched_at',{action:'select_coach',coach:option.name});
           snapshot=await wait(()=>{const s=adapter.seats(plan.trainId);return s.coach.value===option.value&&s.fingerprint!==old?s:null;},'New coach map',12000);
-          const first=snapshot.fingerprint;await driver.sleep(150);assert();snapshot=timed('adapter.seats',()=>adapter.seats(plan.trainId));
-          if(snapshot.fingerprint!==first)snapshot=await wait(()=>adapter.seats(plan.trainId),'Updated coach map',4000);
+          stableSince=await stabilize('Coach map stable',SWITCH_STABLE_MS,SWITCH_MAX_MS);
         }
-        if(snapshot.coach.value!==option.value)throw new Error('Coach changed during discovery.');
-        await settleMap(option);
+        if(snapshot.coach.value!==option.value)throw fail('not_ready','Coach changed during discovery.');
+        await settleMap(option,stableSince);
       };
       for(const option of choices){
         await openCoach(option);
@@ -107,15 +145,17 @@
       if(!group&&fallback){
         // Remember only coach/count, never reuse seat nodes or old availability across maps.
         await openCoach(fallback.option);
-        group=timed('core.chooseSeats',()=>C.chooseSeatRange(snapshot.items,fallback.count,fallback.count,plan.mode));
+        try{group=timed('core.chooseSeats',()=>C.chooseSeatRange(snapshot.items,fallback.count,fallback.count,plan.mode));}
+        catch(e){throw fail('no_group',`${fallback.option.name}-এর আগে দেখা group আর নেই। ${e.message}`);}
       }
       if(!group){
-        if(excludedExtra.some(o=>o.count===null||o.count>=minimum))throw new Error(`সাধারণ বগিতে গ্রহণযোগ্য সিট পাওয়া যায়নি। ${excludedExtra.map(o=>`${o.name}${o.count===null?'':` (${o.count})`}`).join(', ')} XTR option Auto search-এর বাইরে আছে।`);
-        throw new Error(`একই বগিতে সর্বনিম্ন ${minimum}টি গ্রহণযোগ্য সিট পাওয়া যায়নি। ${lastError||'The requested seat group is not available.'}`);
+        if(excludedExtra.some(o=>o.count===null||o.count>=minimum))throw fail('no_group',`সাধারণ বগিতে গ্রহণযোগ্য সিট পাওয়া যায়নি। ${excludedExtra.map(o=>`${o.name}${o.count===null?'':` (${o.count})`}`).join(', ')} XTR option Auto search-এর বাইরে আছে।`);
+        throw fail('no_group',`একই বগিতে সর্বনিম্ন ${minimum}টি গ্রহণযোগ্য সিট পাওয়া যায়নি। ${lastError||'The requested seat group is not available.'}`);
       }
       const targetCount=group.seats.length;
       if(targetCount<requested)driver.progress(`চেয়েছেন ${requested}টি; আপনার fallback পছন্দ অনুযায়ী পাশাপাশি জোড়াসহ ${targetCount}টি নেওয়া হচ্ছে।`,'fallback_selected');
-      T.mark('plan_ready',{coach:snapshot.coach.name,kind:group.kind,requestedCount:requested,minCount:minimum,targetCount,seats:group.seats.map(s=>s.id)});
+      T.mark('plan_ready',{coach:snapshot.coach.name,kind:group.kind,requestedCount:requested,minCount:minimum,targetCount,seats:group.seats.map(s=>s.id),adjacentPairs:group.adjacentPairs});
+      driver.found?.({coach:snapshot.coach.name,seats:group.seats.map(s=>s.id),targetCount,requestedCount:requested});
       const coach=snapshot.coach.name,done=[];
       const intended=group.seats.map(s=>s.id);
       const assertFamily=items=>{if(plan.mode==='family'&&!C.familyPairValid(items,group.pair||intended.slice(0,2)))throw new Error('Family pair layout বদলেছে। No further clicks / Continue.');};
@@ -126,8 +166,8 @@
         const selected=snapshot.items.filter(s=>s.state==='selected');
         if(selected.length!==done.length||selected.some(s=>!done.includes(s.id)))throw new Error('Seat selection changed outside this run.');
         const candidate=snapshot.items.find(s=>s.id===seat.id);
-        if(!candidate||candidate.state!=='available')throw new Error(`Seat ${seat.id} is no longer available. No retry was sent.`);
-        driver.progress(`সিট নির্বাচন: ${seat.id} · ${done.length+1}/${targetCount}`,'seat_selection');await driver.click(candidate.node);
+        if(!candidate||candidate.state!=='available')throw (done.length?new Error(`Seat ${seat.id} is no longer available. No retry was sent.`):fail('seat_gone',`Seat ${seat.id} is no longer available. No retry was sent.`));
+        driver.progress(`সিট নির্বাচন: ${seat.id} · ${done.length+1}/${targetCount}`,'seat_selection');clicked=true;await driver.click(candidate.node);
         T.mark('action_dispatched_at',{action:'seat_click',seat:seat.id,index:done.length+1,of:targetCount});
         await wait(()=>adapter.seats(plan.trainId).items.find(s=>s.id===seat.id)?.state==='selected',`Seat ${seat.id}`,8000);done.push(seat.id);
       }
@@ -143,21 +183,26 @@
       T.mark('selection_confirmed',{coach,seats:done.slice()});
       driver.progress('সব নির্বাচিত সিট আবার যাচাই হয়েছে।','selection_confirmed');
       if(plan.advance){
-        await wait(()=>{const e=adapter.continueButton(plan.trainId);return ready(e)?e:null;},'Continue Purchase',8000);
-        if(driver.prepareContinue)await driver.prepareContinue({seats:done.slice(),coach,targetCount,requestedCount:requested});
-        // The preparation await is a cancellation/layout-change boundary.
+        // The handoff intent is prepared while the site enables Continue; it still completes before the click,
+        // and the await below remains a cancellation/layout-change boundary.
+        const prepared=driver.prepareContinue?driver.prepareContinue({seats:done.slice(),coach,targetCount,requestedCount:requested}):null;
+        try{await wait(()=>{const e=adapter.continueButton(plan.trainId);return ready(e)?e:null;},'Continue Purchase',8000);}
+        catch(e){if(prepared)await prepared.catch(()=>{});throw e;}
+        if(prepared)await prepared;
         verifyFinal();
         const button=adapter.continueButton(plan.trainId);
         if(!ready(button))throw new Error('Continue is no longer ready.');
+        driver.beforeContinueClick?.(); // this click starts an expected page navigation
         await driver.click(button);
         T.mark('action_dispatched_at',{action:'continue_purchase'});
         if(driver.continueDispatched)await driver.continueDispatched();
         driver.progress('Continue Purchase একবার পাঠানো হয়েছে; checkout page-এর অপেক্ষা।','continue_dispatched');
       }
       T.mark('run_finished',{seats:done.length,continued:!!plan.advance});
-      return {seats:done,coach,requestedCount:requested,minCount:minimum,targetCount,reduced:targetCount<requested,group:group.kind,pair:group.pair||[],continued:!!plan.advance,ticketConfirmed:false};
+      return {seats:done,coach,requestedCount:requested,minCount:minimum,targetCount,reduced:targetCount<requested,group:group.kind,pair:group.pair||[],adjacentPairs:group.adjacentPairs,continued:!!plan.advance,ticketConfirmed:false};
+      }
     }
     return {run};
   }
-  const api={create};root.RREngine=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+  const api={create,RETRYABLE};root.RREngine=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

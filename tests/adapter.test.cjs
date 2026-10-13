@@ -40,3 +40,8 @@ test('checkout summary reads only coach, class and Railway seat identities',()=>
  assert.deepEqual(f.adapter.checkoutSummary(),{seats:['CHA-17'],coach:'CHA',className:'SNIGDHA',readable:true});
  const data=JSON.stringify(f.adapter.diagnostics());assert.ok(!data.includes('PRIVATE PERSON'));assert.ok(!data.includes('01700000000'));
 });
+test('checkout coach is read from the innermost label even without whitespace between elements',()=>{
+ const f=fixture({url:'https://eticket.railway.gov.bd/booking/train/trip-info'});
+ f.document.querySelector('main').innerHTML='<div id="d"><p>Coach: GHA</p><p>Class: SNIGDHA</p><span>GHA-5</span><span>GHA-6</span></div>';
+ const c=f.adapter.checkoutSummary();assert.equal(c.coach,'GHA');assert.equal(c.className,'SNIGDHA');assert.deepEqual(c.seats,['GHA-5','GHA-6']);
+});

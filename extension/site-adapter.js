@@ -45,6 +45,11 @@
     const visible=e=>cached('visible',e,rawVisible);
     const text=e=>norm(e?.textContent);
     const all=(s,r=doc)=>[...r.querySelectorAll(s)].filter(visible);
+    // Cheap pure predicate first, layout-reading visibility only on matches. Same result and order as
+    // all(s).filter(p): both checks are pure, so their order cannot change which elements match.
+    const allWhere=(s,p,r=doc)=>{const out=[];for(const e of r.querySelectorAll(s))if(p(e)&&visible(e))out.push(e);return out;};
+    const anyWhere=(s,p,r=doc)=>{for(const e of r.querySelectorAll(s))if(p(e)&&visible(e))return true;return false;};
+    const isTrainHeading=e=>!!trainNumber(text(e));
     const one=(xs,label)=>{if(xs.length!==1)throw new Error(`${label}: ${xs.length} matches. Read page again.`);return xs[0];};
     const optionList=e=>[...e.querySelectorAll('option')];
     const chosenOption=e=>optionList(e).find(o=>o.value===e.value)||optionList(e).find(o=>o.selected);
@@ -58,20 +63,19 @@
       const t={from:value('dest_from'),to:value('dest_to'),date:dateISO(value('doj')),className:value('choose_class')};
       return Object.values(t).every(Boolean)?{trip:t,template:null}:null;
     }
-    function trains(){
-      const headings=all('h2').filter(e=>trainNumber(text(e)));
-      return headings.map(title=>{
-        let card=title.parentElement,expanded=false;
-        for(let i=0,p=title.parentElement;i<8&&p&&p!==doc.body;i++,p=p.parentElement){
-          const names=all('h2',p).filter(e=>trainNumber(text(e)));
-          if(names.length>1)break;
-          card=p;
-          if(all('.seat-class-name',p).length&&all('button.book-now-btn',p).length){expanded=true;break;}
-        }
-        return {id:trainNumber(text(title)),name:text(title),title,card,expanded};
-      });
+    function trainCard(title){
+      let card=title.parentElement,expanded=false;
+      for(let i=0,p=title.parentElement;i<8&&p&&p!==doc.body;i++,p=p.parentElement){
+        const names=allWhere('h2',isTrainHeading,p);
+        if(names.length>1)break;
+        card=p;
+        if(anyWhere('.seat-class-name',()=>true,p)&&anyWhere('button.book-now-btn',()=>true,p)){expanded=true;break;}
+      }
+      return {id:trainNumber(text(title)),name:text(title),title,card,expanded};
     }
-    function train(id){return one(trains().filter(t=>t.id===String(id)),'Train');}
+    function trains(){return allWhere('h2',isTrainHeading).map(trainCard);}
+    // Build the card only for headings of the requested train; the per-heading walk is identical.
+    function train(id){const want=String(id);return one(allWhere('h2',e=>trainNumber(text(e))===want).map(trainCard),'Train');}
     function classSection(id,name){
       const t=train(id);const label=one(all('span.seat-class-name',t.card).filter(e=>text(e)===name),'Train class');
       for(let p=label.parentElement,i=0;p&&i<6&&t.card.contains(p);p=p.parentElement,i++){
@@ -103,7 +107,8 @@
       const labels={available:/^Available$/i,selected:/^Selected$/i,blocked:/^(Booked|In Progress)$/i};
       const palette={available:[],selected:[],blocked:[]};
       const save=(state,n)=>{if(!n||n.nodeType!==1||!visible(n))return false;const b=rect(n);if(b.width<8||b.width>28||b.height<8||b.height>28||!solid(css(n).backgroundColor))return false;palette[state].push(color(css(n).backgroundColor));return true;};
-      const legendNodes=all('span,div,label,small,p',card);
+      const legendHit=e=>Object.values(labels).some(r=>r.test(text(e)))||[...e.childNodes].some(n=>n.nodeType===3&&Object.values(labels).some(r=>r.test(norm(n.textContent))));
+      const legendNodes=allWhere('span,div,label,small,p',legendHit,card);
       for(const parent of legendNodes)for(const node of [...parent.childNodes]){
         if(node.nodeType!==3)continue;const state=Object.keys(labels).find(k=>labels[k].test(norm(node.textContent)));if(!state)continue;
         let previous=node.previousSibling;while(previous&&previous.nodeType!==1)previous=previous.previousSibling;
@@ -143,7 +148,7 @@
     function readSeats(id){
       const co=coaches(id),summary=selectedLabels(co.card),palette=legend(co.card);
       const candidates=new Map();
-      for(const e of all('button,[role="button"],[title],span,div',co.card)){
+      for(const e of allWhere('button,[role="button"],[title],span,div',e=>seatLabel(text(e))||seatLabel(e.getAttribute('title')),co.card)){
         const table=e.closest('table');
         if(table){const headers=[...table.querySelectorAll('tr:first-child th,tr:first-child td')].map(text);if(headers.some(t=>/^seats?$/i.test(t))&&headers.some(t=>/^(class|fare)$/i.test(t)))continue;}
         const label=seatLabel(text(e))?text(e):seatLabel(e.getAttribute('title'))?norm(e.getAttribute('title')):'';
@@ -181,7 +186,8 @@
       if(!/\/booking\/train\/trip-info/.test(new URL(loc.href).pathname))return null;
       const leaves=all('span,strong,b,td,dd,p,div').filter(e=>seatLabel(text(e))&&!all('*',e).some(c=>seatLabel(text(c))));
       const seats=[...new Set(leaves.map(text))];
-      const labeled=all('p,span,div,td,dd').map(text).filter(v=>v.length<100);
+      // Innermost (shortest) label wins, so 'Coach: GHA' is not read from a parent whose text runs on into 'Class: …'.
+      const labeled=all('p,span,div,td,dd').map(text).filter(v=>v.length<100).sort((a,b)=>a.length-b.length);
       const coach=norm(labeled.map(v=>v.match(/(?:^|\s)Coach\s*:\s*([A-Z0-9_\-]+)/i)?.[1]).find(Boolean));
       const className=norm(labeled.map(v=>v.match(/(?:^|\s)(?:Seat Type|Class)\s*:\s*([A-Z0-9_\-]+)/i)?.[1]).find(Boolean));
       return {seats,coach,className,readable:seats.length>0};
@@ -190,23 +196,27 @@
     function blocker(){
       const path=new URL(loc.href).pathname;
       if(path==='/booking/train/error')return {kind:'booking_error',message:'Booking error page. Run বন্ধ। সাইটের error দেখুন; নির্বাচিত সিট থাকলে আগে যাচাই করুন।'};
-      if(/\/login|\/register/.test(path)||all('input[type="password"]').length)return {kind:'login',message:'সাইটে নিজে login করুন। Password assistant-এ লাগবে না।'};
+      if(/\/login|\/register/.test(path)||anyWhere('input[type="password"]',()=>true))return {kind:'login',message:'সাইটে নিজে login করুন। Password assistant-এ লাগবে না।'};
       if(/\/booking\/train\/trip-info/.test(path))return {kind:'handoff',message:'OTP / যাত্রী তথ্যের ধাপে এসেছেন। সাইটে নিজে সম্পূর্ণ করুন।'};
-      if(all('input[autocomplete="one-time-code"]').length)return {kind:'handoff',message:'সাইটের OTP নিজে দিন।'};
-      if(all('button').some(e=>/^i agree$/i.test(text(e))))return {kind:'terms',message:'সাইটের terms নিজে পড়ে I AGREE চাপুন।'};
-      const frames=all('iframe').filter(e=>/captcha|turnstile/i.test((e.title||'')+' '+(e.getAttribute('src')||''))&&rect(e).height>65);
+      if(anyWhere('input[autocomplete="one-time-code"]',()=>true))return {kind:'handoff',message:'সাইটের OTP নিজে দিন।'};
+      if(anyWhere('button',e=>/^i agree$/i.test(text(e))))return {kind:'terms',message:'সাইটের terms নিজে পড়ে I AGREE চাপুন।'};
+      const frames=allWhere('iframe',e=>/captcha|turnstile/i.test((e.title||'')+' '+(e.getAttribute('src')||''))).filter(e=>rect(e).height>65);
       if(frames.length)return {kind:'verification',message:'সাইটের CAPTCHA / verification নিজে সম্পূর্ণ করুন।'};
-      if(all('[role="alert"],h1,h2').some(e=>/checking your browser|verify.*human|access denied|too many requests|waiting room|you are in.*queue|automated traffic/i.test(text(e))))return {kind:'verification',message:'সাইটের queue / access / verification message দেখাচ্ছে। সাইটে নিজে পরের ধাপ নিন।'};
-      const dialogs=all('[role="dialog"],.swal2-container,.swal2-popup,.modal.show,.modal.in').filter(e=>text(e));
+      if(anyWhere('[role="alert"],h1,h2',e=>/checking your browser|verify.*human|access denied|too many requests|waiting room|you are in.*queue|automated traffic/i.test(text(e))))return {kind:'verification',message:'সাইটের queue / access / verification message দেখাচ্ছে। সাইটে নিজে পরের ধাপ নিন।'};
+      const dialogs=allWhere('[role="dialog"],.swal2-container,.swal2-popup,.modal.show,.modal.in',e=>!!text(e));
       const other=dialogs.find(e=>/additional|service charge|are you sure|attention|captcha|queue|access denied|verification|error|unable|failed/i.test(text(e)));
       if(other)return {kind:'dialog',message:'সাইটে একটি notice / charge / verification dialog খোলা আছে। পড়ে নিজে সম্পূর্ণ করুন, তারপর আবার Run দিন।'};
       return null;
     }
     function diagnostics(id){
-      const result={application:'RAR Rail Assist',adapter:'smart-family-0.5',path:new URL(loc.href).pathname,journey:journey()?.trip||null,trains:trains().map(t=>({id:t.id,name:t.name,expanded:t.expanded})),blocker:blocker()?.kind||null};
+      const result={application:'RAR Rail Assist',adapter:'smart-family-0.6',path:new URL(loc.href).pathname,journey:journey()?.trip||null,trains:trains().map(t=>({id:t.id,name:t.name,expanded:t.expanded})),blocker:blocker()?.kind||null};
       result.pageType=result.blocker||(/search$/.test(result.path)?'search':'other');
       if(id&&!['handoff','booking_error'].includes(result.blocker)){try{const s=seats(id);result.coach=s.coach;result.options=s.options;result.palette=legend(train(id).card);result.seats=s.items.map(x=>({id:x.id,state:x.state,evidence:x.evidence,tag:x.node.tagName,classes:[...x.node.classList],background:color(css(x.node).backgroundColor),x:x.x,y:x.y,w:x.w,h:x.h}));}catch(e){result.seatError=e.message;}}
       result.hasSeatMap=Array.isArray(result.seats)&&result.seats.length>0;
+      // Where the site renders things decides which DOM changes wake the readiness checks.
+      const main=doc.querySelector('main');
+      result.layout={hasMain:!!main,trainsInsideMain:!!main&&trains().every(t=>main.contains(t.card)),
+        dialogsOutsideMain:all('[role="dialog"],.modal.show,.swal2-container').filter(e=>!main||!main.contains(e)).length};
       if(result.blocker==='handoff')result.checkout=checkoutSummary();
       if(!result.hasSeatMap&&!result.checkout)result.captureNote='Seat map নেই। Book Now-এর পরে seat grid দৃশ্যমান অবস্থায় diagnostics নিন।';
       return result;

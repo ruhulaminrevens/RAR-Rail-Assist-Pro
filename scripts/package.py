@@ -2,7 +2,8 @@
 import hashlib,json,pathlib,zipfile
 root=pathlib.Path(__file__).resolve().parent.parent
 files=json.loads((root/'release-files.json').read_text())
-destination=root.parent/'RAR_Rail_Assist_v0.5.2_GlassCompact.zip'
+version=json.loads((root/'extension'/'manifest.json').read_text())['version']
+destination=root.parent/f'RAR_Rail_Assist_v{version}.zip'
 with zipfile.ZipFile(destination,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as archive:
     for name in files:
         source=root/name

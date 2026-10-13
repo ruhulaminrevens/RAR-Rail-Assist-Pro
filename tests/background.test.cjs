@@ -58,3 +58,43 @@ test('prepared seat identities survive the checkout handoff for reconciliation',
  assert.ok((await s.request('timing_dispatch','a',1,search,{wall:Date.now()})).ok);
  const r=await s.request('timing_claim',undefined,1,checkout,{wall:Date.now()});assert.equal(JSON.stringify(r.expected),JSON.stringify(expected));assert.equal(r.claimed,true);
 });
+
+// --- v0.6.0 regressions ---
+const search='https://eticket.railway.gov.bd/booking/train/search?fromcity=Dhaka&tocity=Santahar&doj=23-Sep-2026&class=SNIGDHA';
+const tripInfo='https://eticket.railway.gov.bd/booking/train/trip-info';
+test('M4: a valid Continue dispatch records a non-error status and frees the run lock',async()=>{
+  const s=setup();await s.request('acquire','a',1,search);
+  assert.ok((await s.request('timing_prepare','a',1,search,{snapshot:{segment:{id:'s1'},revision:1}})).ok);
+  assert.ok((await s.request('timing_dispatch','a',1,search,{wall:1})).ok);
+  assert.equal(s.data.railRunLock,undefined);
+  assert.equal((await s.request('run_status_get',undefined,1,search)).status.outcome,'continue_dispatched');
+  assert.ok((await s.request('acquire','b',1,search)).ok,'same tab can start a new run immediately');
+});
+test('M4: a late cancel never downgrades a confirmed handoff',async()=>{
+  const s=setup();await s.request('acquire','a',1,search);
+  await s.request('timing_prepare','a',1,search,{snapshot:{segment:{id:'s1'},revision:1}});
+  await s.request('timing_dispatch','a',1,search,{wall:1000});
+  assert.equal((await s.request('timing_claim',undefined,1,tripInfo,{wall:1600})).claimed,true);
+  assert.equal((await s.request('timing_cancel','a',1,search)).ok,false);
+  assert.equal(s.data['railTimingTab:1'].status,'handoff');
+});
+test('handoff keeps the Continue dispatch time for dispatch-to-checkout measurement',async()=>{
+  const s=setup();await s.request('acquire','a',1,search);
+  await s.request('timing_prepare','a',1,search,{snapshot:{segment:{id:'s1'},revision:1}});
+  await s.request('timing_dispatch','a',1,search,{wall:1000});await s.request('timing_claim',undefined,1,tripInfo,{wall:1600});
+  const handoff=s.data['railTimingTab:1'].segments.find(x=>x.segment.id==='handoff');
+  assert.deepEqual(Array.from(handoff.marks,m=>m.name),['continue_dispatched_at','handoff_observed_at']);
+  assert.equal(handoff.summary.dispatch_to_checkout_ms,600);
+});
+test('H1: a heartbeat from the old page never shortens a pending navigation window',async()=>{
+  const s=setup();await s.request('acquire','a');await s.request('navigate','a',1,undefined,{target,plan});
+  const until=s.data.railRunLock.until;await s.request('heartbeat','a');
+  assert.ok(s.data.railRunLock.until>=until);assert.ok(s.data.railRunLock.navigation);
+});
+test('L2: the same tab may replace its own stale lock; other tabs and pending resumes are still protected',async()=>{
+  const s=setup();await s.request('acquire','old',1);
+  assert.equal((await s.request('acquire','x',2)).ok,false,'another tab is refused');
+  assert.ok((await s.request('acquire','new',1)).ok,'same tab takes over');assert.equal(s.data.railRunLock.token,'new');
+  await s.request('navigate','new',1,undefined,{target,plan});
+  assert.equal((await s.request('acquire','third',1)).ok,false,'not while a navigation waits to resume');
+});

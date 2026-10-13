@@ -101,13 +101,13 @@ test('preview uses the minimum in the open coach without selecting or Continue',
  assert.match(h.$('status').textContent,/চাই 3টি \/ পাওয়া 2টি/);
 });
 test('panel exact minimum rejects insufficient seats without Continue',async()=>{
- const h=await harness({maps:{GA:['available','available']},storage:{'rarRailAuto2:eticket.railway.gov.bd':{count:3,minCount:3}}});
+ const h=await harness({maps:{GA:['available','available']},storage:{'rarRailAuto2:eticket.railway.gov.bd':{count:3,minCount:3,autoRetry:false}}});
  h.choose();await h.$('run').onclick();await h.settle();assert.deepEqual(h.calls,[]);
  assert.match(h.$('status').textContent,/সর্বনিম্ন 3/);assert.equal(h.$('miniAction').textContent,'Retry');assert.equal(h.$('miniAction').disabled,false);
 });
 
 test('run failure survives automatic train-list scan and manual Read page',async()=>{
- const h=await harness({maps:{GA:['available','available']},storage:{'rarRailAuto2:eticket.railway.gov.bd':{count:3,minCount:3}}});
+ const h=await harness({maps:{GA:['available','available']},storage:{'rarRailAuto2:eticket.railway.gov.bd':{count:3,minCount:3,autoRetry:false}}});
  h.choose();await h.$('run').onclick();await h.settle();const error=h.$('status').textContent;
  assert.match(error,/সর্বনিম্ন 3/);
  h.document.querySelector('main').insertAdjacentHTML('beforeend','<article><h2>NEW TRAIN (999)</h2></article>');
@@ -122,7 +122,7 @@ test('stopped armed run remains stopped in status after page scan',async()=>{
  h.$('read').onclick();assert.equal(h.$('status').textContent,stopped);assert.deepEqual(h.calls,[]);
 });
 test('a corrected new run replaces the previous failure with its own result',async()=>{
- const h=await harness({maps:{GA:['available','available']},storage:{'rarRailAuto2:eticket.railway.gov.bd':{count:3,minCount:3}}});
+ const h=await harness({maps:{GA:['available','available']},storage:{'rarRailAuto2:eticket.railway.gov.bd':{count:3,minCount:3,autoRetry:false}}});
  h.choose();await h.$('run').onclick();await h.settle();assert.match(h.$('status').textContent,/সর্বনিম্ন 3/);
  h.$('minCount').value='2';h.$('minCount').onchange();await h.$('run').onclick();await h.settle();
  assert.equal(h.calls.filter(s=>s==='continue').length,1);assert.match(h.$('status').textContent,/Continue Purchase একবার পাঠানো হয়েছে/);
@@ -130,7 +130,7 @@ test('a corrected new run replaces the previous failure with its own result',asy
 });
 
 test('delayed result timeout remains visible when trains arrive after the run ended',async()=>{
- const h=await harness();h.choose();const main=h.document.querySelector('main');main.setAttribute('hidden','');
+ const h=await harness({storage:{'rarRailAuto2:eticket.railway.gov.bd':{autoRetry:false}}});h.choose();const main=h.document.querySelector('main');main.setAttribute('hidden','');
  await h.$('run').onclick();await h.settle();
  for(let i=0;i<26;i++)await h.advance(1000);
  const error=h.$('status').textContent;assert.match(error,/Train did not become ready/);
@@ -159,4 +159,51 @@ test('checkout reconciles Railway seats with the prepared run and warns on misma
  assert.equal(h.$('miniAction').hidden,true);assert.equal(h.$('miniStop').hidden,true);
  assert.match(h.$('checkoutTitle').textContent,/মিলছে না/);assert.match(h.$('checkoutSeats').textContent,/1\/3 — CHA-17/);
  assert.match(h.$('status').textContent,/অসম্পূর্ণ বা ভিন্ন selection/);assert.equal(h.$('status').classList.contains('error'),true);
+});
+
+// --- v0.6.0: Auto Retry, Continue navigation (M4) and Arm checklist ---
+const KEY='rarRailAuto2:eticket.railway.gov.bd';
+test('Auto Retry: no acceptable group → fresh search of the same journey after the wait, with the next attempt number',async()=>{
+ const h=await harness({maps:{GA:['available','booked','available']},storage:{[KEY]:{count:2,minCount:2,retryEvery:3}}});
+ h.choose();await h.$('run').onclick();await h.settle();
+ assert.deepEqual(h.calls,[]);assert.equal(h.$('phase').textContent,'আবার চেষ্টা');assert.equal(h.$('status').classList.contains('error'),false);
+ assert.equal(h.messages.filter(m=>m.type==='navigate').length,0);
+ await h.advance(3000);
+ const nav=h.messages.filter(m=>m.type==='navigate');assert.equal(nav.length,1,h.$('status').textContent);
+ assert.equal(nav[0].plan.retry.attempt,2);assert.equal(nav[0].plan.refreshAtStart,false);assert.equal(h.messages.filter(m=>m.type==='assigned').length,1);
+ assert.deepEqual(h.calls,[]);
+});
+test('Auto Retry: Stop during the wait ends the run with no further search',async()=>{
+ const h=await harness({maps:{GA:['available','booked','available']},storage:{[KEY]:{retryEvery:5}}});
+ h.choose();await h.$('run').onclick();await h.settle();await h.$('stop').onclick();await h.settle();await h.advance(10000);
+ assert.equal(h.messages.filter(m=>m.type==='navigate').length,0);assert.match(h.$('status').textContent,/Stopped/);assert.deepEqual(h.calls,[]);
+});
+test('Auto Retry: a site dialog (blocker) is never retried',async()=>{
+ const h=await harness({extraDialog:true,maps:{GA:['booked'],XTR2:['available','available']},storage:{[KEY]:{includeExtra:true}}});
+ h.choose();await h.$('run').onclick();for(let i=0;i<6;i++)await h.advance(200);await h.advance(5000);
+ assert.equal(h.messages.filter(m=>m.type==='navigate').length,0);assert.equal(h.$('status').classList.contains('error'),true);
+ assert.ok(!h.calls.some(c=>c.startsWith('seat:')));
+});
+test('Auto Retry: the time limit ends a resumed attempt instead of searching again',async()=>{
+ const f=fixture();const now=Date.parse('2026-09-13T01:59:00Z');
+ const plan={...f.plan,count:2,minCount:2,mode:'family',retry:{attempt:7,startedAt:now-31*60000,every:3000,limit:30*60000}};
+ const identity=JSON.stringify(['https://eticket.railway.gov.bd','/booking/train/search','Dhaka','Santahar','23-Sep-2026','SNIGDHA']);
+ const session={railRunLock:{tabId:1,token:'resumed',until:now+60000,navigation:{identity,plan,expires:now+60000}}};
+ const h=await harness({maps:{GA:['available','booked','available']},session});await h.settle();await h.advance(5000);
+ assert.equal(h.messages.filter(m=>m.type==='navigate').length,0);assert.match(h.$('status').textContent,/সময়সীমা/);assert.match(h.$('status').textContent,/7টি চেষ্টা/);
+});
+test('M4: the hidden event of the expected Continue navigation does not turn a successful run into an error',async()=>{
+ const h=await harness({deferTiming:true});h.choose();await h.$('run').onclick();await h.settle();
+ for(let i=0;i<12&&!h.calls.includes('continue');i++){for(const r of h.pendingWrites.splice(0))r();await h.settle();}
+ assert.ok(h.calls.includes('continue'));
+ h.document.visibilityState='hidden';h.document.dispatchEvent(new h.window.Event('visibilitychange'));await h.settle();
+ for(let i=0;i<12;i++){for(const r of h.pendingWrites.splice(0))r();await h.settle();}
+ assert.equal(h.$('status').classList.contains('error'),false,h.$('status').textContent);
+ assert.notEqual(h.session['railRunStatus:1']?.status?.outcome,'error');assert.equal(h.session.railRunLock,undefined);
+});
+test('Arm checklist lists what is missing and enables Arm only when the required items pass',async()=>{
+ const h=await harness();h.$('armBox').open=true;h.$('read').onclick();await h.settle();
+ assert.match(h.$('checklist').textContent,/একটি ট্রেন বাছুন/);assert.equal(h.$('arm').disabled,true);
+ h.choose();await h.settle();h.$('read').onclick();await h.settle();
+ assert.match(h.$('checklist').textContent,/ট্রেন 771 বাছা হয়েছে/);assert.match(h.$('checklist').textContent,/Release 08:00:00/);assert.equal(h.$('arm').disabled,false);
 });

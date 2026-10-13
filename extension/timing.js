@@ -27,14 +27,14 @@
     'assert() per poll iteration: blocker() and journey() checks',
     'click(): scrollIntoView, getBoundingClientRect, elementFromPoint occlusion check',
     'driver.select() coach dropdown dispatch',
-    'the fixed sleep(150) after a coach change',
+    'the pause between Auto Retry attempts and the page reload itself (each attempt is its own segment)',
     'panel rendering, scan() and MutationObserver-driven UI refresh',
     'chrome.storage reads and writes'
   ];
 
   function noop(){
     const w = {};
-    return {enabled:false,mark(){},leaf(){},beginWait(){return w;},pollEval(){},observerEval(){},
+    return {enabled:false,mark(){},leaf(){},beginWait(){return w;},pollEval(){},observerEval(){},wake(){},
       watchInstalled(){},watchFailed(){},readyPolled(){},readyObserved(){},endWait(){},snapshot(){return null;}};
   }
 
@@ -67,6 +67,7 @@
         ready_polled_at: null, ready_observed_at: null,
         poll_evals: 0, poll_eval_ms: 0,
         observer_evals: 0, observer_eval_ms: 0,
+        wake_mutation: 0, wake_timeout: 0, // what woke each re-check: a DOM change or the 100 ms fallback
         observation: 'unavailable',   // unavailable | watching | seen | missed | install_failed
         watch_error: null,
         outcome: null, ended_at: null, elapsed_ms: null
@@ -85,6 +86,7 @@
       w.watch_error = String(reason && reason.message || reason || 'unknown');
     }
 
+    function wake(w, kind){ if(!w) return; if(kind === 'mutation') w.wake_mutation++; else w.wake_timeout++; }
     function pollEval(w, ms){ if(!w) return; w.poll_evals++; if(Number.isFinite(ms)&&ms>=0) w.poll_eval_ms += ms; }
     function observerEval(w, ms){ if(!w) return; watchInstalled(w); w.observer_evals++; if(Number.isFinite(ms)&&ms>=0) w.observer_eval_ms += ms; }
     function readyPolled(w){ if(w && w.ready_polled_at === null) w.ready_polled_at = +(hrnow()-t0).toFixed(3); }
@@ -166,6 +168,7 @@
         observer_overhead_ms: +waits.reduce((s,w)=>s+w.observer_eval_ms,0).toFixed(3),
         observer_evals: waits.reduce((s,w)=>s+w.observer_evals,0),
         poll_evals: waits.reduce((s,w)=>s+w.poll_evals,0),
+        wakes: {mutation: waits.reduce((s,w)=>s+(w.wake_mutation||0),0), fallback_timeout: waits.reduce((s,w)=>s+(w.wake_timeout||0),0)},
         outcomes: OUTCOMES.reduce((acc,k)=>(acc[k]=waits.filter(w=>w.outcome===k).length, acc),{}),
         observation_states: ['unavailable','watching','seen','missed','install_failed']
           .reduce((acc,k)=>(acc[k]=waits.filter(w=>w.observation===k).length, acc),{}),
@@ -178,7 +181,7 @@
         marks, waits, summary:summary()};
     }
 
-    return {enabled:true, mark, leaf, beginWait, pollEval, observerEval, watchInstalled, watchFailed,
+    return {enabled:true, mark, leaf, beginWait, pollEval, observerEval, wake, watchInstalled, watchFailed,
       readyPolled, readyObserved, endWait, snapshot};
   }
 

@@ -5,16 +5,16 @@ Releases are built by GitHub Actions. Pushing a new manifest version to `main` i
 ## Checklist
 
 1. Update the version in **both** `extension/manifest.json` and `package.json`. `npm run check` fails if they differ.
-2. Update the visible version strings in `extension/assistant.js`: the panel header `Smart family booking · X.Y.Z` and
-   `extensionVersion` in the timing environment.
+2. Update the fallback version in `extension/assistant.js`, the `||'X.Y.Z'` after `getManifest`. The panel reads the
+   manifest version at runtime, and `npm run check` fails if the fallback differs from the manifest.
 3. Add a section to `CHANGELOG.md` and create `docs/release-notes/vX.Y.Z.md`.
 4. Run locally:
    ```bash
    npm ci && npm test && npm run check
    python3 scripts/package_extension.py   # optional local build into dist/
    ```
-5. For a change that touches the Run, Continue or checkout path, run a browser check before releasing. The v0.5.2 audit
-   evidence pack has a Continue race harness for this.
+5. For a change that touches the Run, Continue or checkout path, run a browser check before releasing. The audit evidence pack
+   has a Continue race harness (`continue-race.cjs`) for this.
 6. Commit and push to `main`:
    ```bash
    git push origin main

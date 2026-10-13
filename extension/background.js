@@ -47,12 +47,17 @@ async function timingMessage(message,sender,lock){
     rec.pending={state:'prepared',created:now,expires:now+120000};
   }else if(message.type==='timing_cancel'){
     if(!owns)return {ok:false};
+    if(rec.status==='handoff')return {ok:false}; // a late cancel never downgrades a confirmed handoff
     rec.status='cancelled';delete rec.pending;
   }else if(message.type==='timing_dispatch'){
     if(!owns||rec.status==='cancelled'||!rec.pending||rec.pending.expires<=now||
        (rec.sourceDoc&&sender.documentId!==rec.sourceDoc))return {ok:false};
     rec.pending.state='dispatched';rec.pending.dispatched=message.wall||now;
-    rec.status='continue_dispatched';
+    rec.status='continue_dispatched';rec.dispatchedWall=rec.pending.dispatched;
+    // The page usually unloads before its own finish()/release messages leave, so the worker records the
+    // non-error terminal status and frees this run's lock as soon as the owner's dispatch arrives.
+    await storage.set({[statusKey(sender.tab.id)]:{origin,status:{message:'Continue Purchase একবার পাঠানো হয়েছে; checkout বা ticket এখনো নিশ্চিত নয়। OTP / passenger information / payment সাইটে নিজে সম্পূর্ণ করুন।',error:false,phase:'continue_dispatched',outcome:'continue_dispatched',finishedAt:now}}});
+    if(lock&&lock.tabId===sender.tab.id&&lock.token===message.token)await storage.remove('railRunLock');
   }else if(message.type==='timing_claim'){
     if(!rec||rec.origin!==origin||rec.status==='cancelled'||new URL(sender.url).pathname!=='/booking/train/trip-info')return {ok:false};
     if(rec.status==='handoff')return {ok:true,claimed:false,expected:rec.expected||null};
@@ -64,7 +69,9 @@ async function timingMessage(message,sender,lock){
   if(rec.pending?.state==='dispatched'&&rec.pending.landing&&rec.status!=='cancelled'){
     rec.segments.push({schema:'rar-timing/0.2',revision:1,
       segment:{id:'handoff',kind:'handoff',path:'/booking/train/trip-info',started_wall:rec.pending.landing.wall},
-      marks:[{name:'handoff_observed_at',at:0,wall:rec.pending.landing.wall}],waits:[],summary:{}});
+      marks:[{name:'continue_dispatched_at',at:rec.pending.dispatched-rec.pending.landing.wall,wall:rec.pending.dispatched},
+        {name:'handoff_observed_at',at:0,wall:rec.pending.landing.wall}],waits:[],
+      summary:{dispatch_to_checkout_ms:rec.pending.landing.wall-rec.pending.dispatched,note:'wall clock; includes network and page load'}});
     rec.status='handoff';delete rec.pending;
   }
   await storage.set({[key]:rec});
@@ -115,9 +122,13 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       lock.navigation={identity,plan:message.plan,expires:Date.now()+90000};lock.until=Date.now()+95000;
       await chrome.storage.session.set({railRunLock:lock});reply({ok:true});return;
     }
-    if (active && !same) { reply({ok:false,reason:'Another railway tab already has an active run. Stop it first.'}); return; }
+    // A tab has one top-level document: a new run in the SAME tab may replace that tab's stale lock unless a
+    // search navigation is waiting to resume there. Other tabs are still refused.
+    const sameTabTakeover=message.type==='acquire'&&lock?.tabId===sender.tab.id&&!lock.navigation;
+    if (active && !same && !sameTabTakeover) { reply({ok:false,reason:'Another railway tab already has an active run. Stop it first.'}); return; }
     if (typeof message.token !== 'string' || message.token.length > 80) { reply({ok:false}); return; }
-    await chrome.storage.session.set({railRunLock:{tabId:sender.tab.id,token:message.token,until:Date.now()+35000,...(same&&lock.navigation?{navigation:lock.navigation}:{})}});
+    const keepNav=same&&lock.navigation; // a heartbeat never shortens a pending navigation window
+    await chrome.storage.session.set({railRunLock:{tabId:sender.tab.id,token:message.token,until:keepNav?Math.max(lock.until,Date.now()+35000):Date.now()+35000,...(keepNav?{navigation:lock.navigation}:{})}});
     reply({ok:true});
   }).catch(()=>reply({ok:false,reason:'The local run lock is unavailable.'}));
   return true;

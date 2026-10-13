@@ -40,6 +40,7 @@
     if (available.length < n) throw new Error(`Only ${available.length} readable available seats; ${n} requested.`);
     const h = median(seats.map(s=>s.h));
     const w = median(seats.map(s=>s.w));
+    if (mode === 'family') return familyGroup(seats, available, n, h, w);
     const rows = [];
     for (const s of seats.sort((a,b)=>a.y-b.y || a.x-b.x)) {
       const cy = s.y + s.h/2;
@@ -88,6 +89,35 @@
       if (!best || score < best.score) best = {score,seats:g};
     }
     return {seats:best.seats.sort((a,b)=>a.y-b.y || a.x-b.x),kind:'same_coach'};
+  }
+  /* Family choice inside ONE coach. Every candidate starts with a geometric same-side pair (clicked first).
+     Among all candidates it prefers, in order: more adjacent pairs inside the group (e.g. 2+2 or a full row
+     run), then the most compact group, then the front-most / left-most option. Feasibility is unchanged:
+     a group exists exactly when an available pair exists and at least n seats are available. */
+  function familyGroup(seats, available, n, h, w) {
+    const pairs = adjacentPairs(seats).filter(g=>g.every(s=>s.state==='available'));
+    if (!pairs.length) throw new Error('Family rule: পাশাপাশি ২টি সিট পাওয়া যায়নি। No seats were clicked.');
+    const key = (a,b) => a.id < b.id ? a.id + '\u0000' + b.id : b.id + '\u0000' + a.id;
+    const linked = new Set(pairs.map(([a,b]) => key(a,b)));
+    const adjacency = g => { let c = 0; for (let i=0;i<g.length;i++) for (let j=i+1;j<g.length;j++) if (linked.has(key(g[i],g[j]))) c++; return c; };
+    const span = g => (Math.max(...g.map(s=>s.y))-Math.min(...g.map(s=>s.y)))/h*2 + (Math.max(...g.map(s=>s.x))-Math.min(...g.map(s=>s.x)))/w;
+    const distance = (s,pair) => Math.min(...pair.map(p=>Math.abs(s.y-p.y)/h*2+Math.abs(s.x-p.x)/w));
+    let best = null;
+    const consider = (g, order) => {
+      const a = adjacency(g), sp = span(g);
+      if (!best || a > best.a || (a === best.a && (sp < best.sp - 1e-9 || (Math.abs(sp-best.sp) <= 1e-9 && order < best.order)))) best = {a, sp, order, seats: g};
+    };
+    pairs.forEach((pair, pi) => {
+      if (n === 2) { consider(pair, pi); return; }
+      const rest = available.filter(s=>!pair.includes(s)).sort((a,b) =>
+        distance(a,pair)-distance(b,pair) || a.y-b.y || a.x-b.x || a.id.localeCompare(b.id)).slice(0, 8);
+      if (rest.length < n-2) return;
+      const combos = n === 3 ? rest.map(s=>[s]) : rest.flatMap((s,i) => rest.slice(i+1).map(t=>[s,t]));
+      combos.forEach((c, ci) => consider([...pair, ...c.slice().sort((a,b)=>a.y-b.y || a.x-b.x)], pi*1000 + ci));
+    });
+    if (!best) throw new Error(`Only ${available.length} readable available seats; ${n} requested.`);
+    const oneRow = best.seats.every(s => Math.abs((s.y+s.h/2)-(best.seats[0].y+best.seats[0].h/2)) <= h*0.4);
+    return {seats: best.seats, kind: best.a === n-1 && oneRow ? 'adjacent' : 'family_pair', pair: best.seats.slice(0,2).map(s=>s.id), adjacentPairs: best.a};
   }
   function adjacentPairs(seats){
     if(!seats.length)return [];

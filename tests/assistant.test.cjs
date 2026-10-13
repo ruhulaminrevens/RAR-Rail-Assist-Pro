@@ -29,11 +29,18 @@ test('the complete panel boots with automatic journey and train options, without
 test('compact panel exposes phase, sticky actions and explicit XTR scope at normal zoom',async()=>{
  const h=await harness(),html=h.document.querySelector('rar-rail-assist').shadowRoot.innerHTML;
  assert.ok(h.$('phase'));assert.ok(h.$('includeExtra'));assert.equal(h.$('includeExtra').checked,false);
- assert.match(html,/Smart family booking · 0\.5\.2/);assert.match(html,/actionbar/);assert.match(html,/position:sticky/);assert.match(html,/max-height:calc\(100dvh - 20px\)/);
- assert.equal(h.$('miniAction').textContent,'Run');assert.equal(h.$('miniAction').disabled,false);assert.match(html,/text-shadow:0 0 7px #23ff86/);assert.match(html,/text-shadow:0 0 7px #ff3131/);assert.doesNotMatch(html,/@keyframes/);
- assert.match(html,/backdrop-filter:blur\(8px\) saturate\(118%\)/);assert.match(html,/prefers-reduced-transparency:reduce/);assert.doesNotMatch(html,/সাইটে login করে একবার সাধারণ Search দিন। নিচে ট্রেন ও সিটের পছন্দ বেছে নিন।/);assert.equal(h.$('pageHint'),null);
+ assert.match(html,/Smart family booking · 0\.6\.0/);assert.match(html,/actionbar/);assert.match(html,/position:sticky/);assert.match(html,/max-height:calc\(100dvh - 20px\)/);
+ assert.equal(h.$('miniAction').textContent,'Run');assert.equal(h.$('miniAction').disabled,false);
+ // Signal-lamp tones are static colours; no animation loop is added to the page.
+ assert.match(html,/data-tone="go"\] \.lamp/);assert.match(html,/data-tone="stop"\] \.lamp/);assert.doesNotMatch(html,/@keyframes/);
+ assert.match(html,/prefers-reduced-motion:reduce/);assert.match(html,/prefers-color-scheme:dark/);
+ assert.doesNotMatch(html,/সাইটে login করে একবার সাধারণ Search দিন। নিচে ট্রেন ও সিটের পছন্দ বেছে নিন।/);assert.equal(h.$('pageHint'),null);
  assert.doesNotMatch(html,/একই বগিতে অন্তত একটি পাশাপাশি জোড়া/);assert.doesNotMatch(html,/সিট select হওয়া purchased ticket নয়/);assert.doesNotMatch(html,/সাইটের notice আপনি নিজে পড়বেন/);
  assert.match(h.$('minCount').options[h.$('minCount').options.length-1].textContent,/সব 2টিই লাগবে/);
+ // Seat picker buttons drive the same count setting.
+ const four=h.document.querySelector('rar-rail-assist').shadowRoot.querySelector('#seatPicker button[data-n="4"]');four.onclick();
+ assert.equal(h.$('count').value,'4');assert.equal(four.getAttribute('aria-checked'),'true');assert.equal(h.$('minCount').options.length,3);
+ assert.equal(h.$('autoRetry').checked,true);assert.equal(h.$('sound').checked,true);
 });
 test('Run button drives the integrated adapter and engine to official Continue handoff',async()=>{
   const h=await harness();h.choose();await h.$('run').onclick();await h.settle();assert.deepEqual(h.errors,[]);assert.deepEqual(h.calls,['seat:GA-1','seat:GA-2','continue'],h.$('status').textContent);assert.match(h.$('status').textContent,/GA-1, GA-2/);assert.equal(h.$('run').disabled,true);assert.ok(h.messages.some(m=>m.type==='release'));

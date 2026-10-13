@@ -8,4 +8,6 @@ assert.equal(manifest.externally_connectable,undefined);assert.equal(manifest.we
 for(const script of [...manifest.content_scripts.flatMap(c=>c.js),manifest.background.service_worker])assert.ok(files.includes('extension/'+script),script);
 for(const file of files.filter(f=>f.endsWith('.html'))){const html=fs.readFileSync(path.join(root,file),'utf8');for(const match of html.matchAll(/(?:src|href)=["']([^"'#]+)["']/g)){const ref=match[1];if(/^[a-z]+:/i.test(ref))continue;assert.ok(fs.existsSync(path.resolve(root,path.dirname(file),ref)),`${file}: ${ref}`);}}
 assert.ok(!files.some(f=>/node_modules|upload\/|Diagnostics|Setup\.json|\.png$|\.env/i.test(f)));
+const fallback=fs.readFileSync(path.join(root,'extension/assistant.js'),'utf8').match(/getManifest\?\.\(\)\.version;\}catch\{return null;\}\}\)\(\)\|\|'([^']+)'/);
+assert.ok(fallback&&fallback[1]===manifest.version,'assistant.js fallback version must equal manifest version');
 console.log(`Checked ${files.length} release files: JavaScript syntax, manifest, resources and archive allowlist.`);

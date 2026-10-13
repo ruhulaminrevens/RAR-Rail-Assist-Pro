@@ -1,4 +1,31 @@
-# Validation — v0.5.2 Glass Compact
+# Validation
+
+## v0.6.0 — 13 October 2026
+
+- **Tests:** 146 automated tests pass on Node 20, 22 and 24 (129 earlier + 17 new). The new tests cover:
+  - Auto Retry: fresh search with the next attempt, Stop during the wait, no retry on a site dialog, and the time limit.
+  - M4: on the panel side (a hidden event after Continue is not an error) and on the worker side (status and lock on
+    dispatch, a late cancel after handoff).
+  - H1 heartbeat window, L2 same-tab takeover, dispatch-to-checkout timing.
+  - Seat choice: 2+2 for four seats, a full row block for three, front-most pair for two.
+  - Engine error codes and `afterClick`, coach ranking, checkout coach label, and the Arm checklist.
+- **Source check:** `npm run check` also verifies that the panel's fallback version matches the manifest.
+- **Real headless Chromium 141, fictional mock site (host-mapped; no live requests):**
+
+  | Scenario | Result | End-to-end |
+  |---|---|---|
+  | Normal | Checkout 3/3 | 1408 ms (v0.5.2: 1439 ms) |
+  | Stale advertised counts | Checkout 3/3 | 2116 ms (v0.5.2: 1756 ms; one extra coach from the new count-based order) |
+  | 60 fps animated page | Checkout 3/3 | 1470 ms; 9 checks per seat wait (was 13) |
+  | Auto Retry, seats open on the third load | Checkout 3/3 | 10.3 s |
+  | Dark mode | Checkout 3/3 | — |
+
+  - 20 back-to-back Continue runs: 20/20 `continue_dispatched`, 0 false errors, 0 leftover locks, 0 refused runs.
+  - The offline practice page completes a run.
+- **Adapter benchmark (same DOM, Chromium):** outputs identical to v0.5.2. Visibility reads per check drop from
+  277–579 to 134–214, and median time per check is 11–25% lower. Synthetic DOM, container CPU.
+- **Not established:** live-site behaviour and timing, Eid load, physical seat adjacency on every layout, and ticket
+  issuance.
 
 Date: 15 September 2026. Build environment: Node.js v24.19.0, LinkeDOM synthetic DOM.
 
