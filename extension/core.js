@@ -1,0 +1,126 @@
+/* Pure functions. No network, credentials, timers, or website side effects. */
+(function(root) {
+  'use strict';
+  const norm = value => String(value ?? '').replace(/\s+/g, ' ').trim();
+  function quantity(value) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > 4) throw new Error('Choose 1–4 seats.');
+    return n;
+  }
+  function seatRange(count,minCount=count,mode='family') {
+    const requested=quantity(count),minimum=quantity(minCount);
+    if(minimum>requested)throw new Error('Minimum seats cannot exceed requested seats.');
+    if(mode==='family'&&minimum<2)throw new Error('Family mode requires at least two seats.');
+    if(mode!=='family'&&minimum!==requested)throw new Error('Quantity fallback requires family mode.');
+    return {requested,minimum};
+  }
+  function chooseSeatRange(input,count,minCount=count,mode='family') {
+    const {requested,minimum}=seatRange(count,minCount,mode);let lastError;
+    for(let target=requested;target>=minimum;target--){
+      try{return {...chooseSeats(input,target,mode),requestedCount:requested,minCount:minimum,targetCount:target};}
+      catch(e){lastError=e;}
+    }
+    throw lastError;
+  }
+  function median(values) {
+    const a = values.slice().sort((x,y) => x-y);
+    return a.length ? a[Math.floor(a.length/2)] : 0;
+  }
+  function chooseSeats(input, count, mode = 'prefer_adjacent') {
+    const n = quantity(count);
+    if(mode==='family'&&n<2)throw new Error('Family mode requires 2–4 seats.');
+    if (!['adjacent','prefer_adjacent','same_coach','family'].includes(mode)) throw new Error('Unknown seating preference.');
+    if (!input.length) throw new Error('No readable seats in the mapped coach.');
+    const seats = input.map(s => ({...s}));
+    if (new Set(seats.map(s => s.coach)).size !== 1 || !seats[0].coach) throw new Error('The map must identify exactly one coach.');
+    if (new Set(seats.map(s => s.id)).size !== seats.length) throw new Error('Duplicate seat labels. Recalibrate the coach map.');
+    if (seats.some(s => !s.id || ![s.x,s.y,s.w,s.h].every(Number.isFinite) || s.w <= 0 || s.h <= 0)) throw new Error('Invalid seat geometry.');
+    if (seats.some(s => s.state === 'selected')) throw new Error('Deselect existing seats yourself before starting a new run.');
+    const available = seats.filter(s => s.state === 'available');
+    if (available.length < n) throw new Error(`Only ${available.length} readable available seats; ${n} requested.`);
+    const h = median(seats.map(s=>s.h));
+    const w = median(seats.map(s=>s.w));
+    const rows = [];
+    for (const s of seats.sort((a,b)=>a.y-b.y || a.x-b.x)) {
+      const cy = s.y + s.h/2;
+      let row = rows.find(r=>Math.abs(r.cy-cy) <= h*0.4);
+      if (!row) { row = {cy,items:[]}; rows.push(row); }
+      row.items.push(s);
+    }
+    const groups = [];
+    for (const row of rows) {
+      row.items.sort((a,b)=>a.x-b.x);
+      for (let i=0;i<=row.items.length-n;i++) {
+        const g = row.items.slice(i,i+n);
+        if (!g.every(s=>s.state==='available')) continue;
+        // Include blocked seats in the row: missing numbers never imply physical adjacency.
+        if (g.some((s,j)=>j && (s.x-(g[j-1].x+g[j-1].w) > w*0.65 || s.x < g[j-1].x+g[j-1].w))) continue;
+        groups.push(g);
+      }
+    }
+    if (groups.length) return {seats:groups[0],kind:'adjacent',pair:n>=2?groups[0].slice(0,2).map(s=>s.id):[]};
+    if (mode === 'family') {
+      // Every candidate starts with a geometric pair; the first two clicks secure that pair.
+      const pairs = adjacentPairs(seats).filter(g=>g.every(s=>s.state==='available'));
+      if(!pairs.length)throw new Error('Family rule: পাশাপাশি ২টি সিট পাওয়া যায়নি। No seats were clicked.');
+      let best=null;
+      for(const pair of pairs){
+        const rest=available.filter(s=>!pair.some(p=>p.id===s.id)).sort((a,b)=>{
+          const distance=s=>Math.min(...pair.map(p=>Math.abs(s.y-p.y)/h*2+Math.abs(s.x-p.x)/w));
+          return distance(a)-distance(b)||a.y-b.y||a.x-b.x||a.id.localeCompare(b.id);
+        }).slice(0,n-2);
+        const g=[...pair,...rest];
+        const span=(Math.max(...g.map(s=>s.y))-Math.min(...g.map(s=>s.y)))/h*2+
+          (Math.max(...g.map(s=>s.x))-Math.min(...g.map(s=>s.x)))/w;
+        if(!best||span<best.score)best={score:span,seats:g};
+      }
+      return {seats:best.seats,kind:'family_pair',pair:best.seats.slice(0,2).map(s=>s.id)};
+    }
+    if (mode === 'adjacent') throw new Error('No adjacent group on one side of the aisle. No seats were clicked.');
+    // Prefer a compact cluster in this one coach. This is a heuristic, not a cabin-layout proof.
+    let best = null;
+    for (const anchor of available) {
+      const g = available.slice().sort((a,b) =>
+        (Math.abs(a.y-anchor.y)/h*2 + Math.abs(a.x-anchor.x)/w) -
+        (Math.abs(b.y-anchor.y)/h*2 + Math.abs(b.x-anchor.x)/w) || a.y-b.y || a.x-b.x).slice(0,n);
+      const score = (Math.max(...g.map(s=>s.y))-Math.min(...g.map(s=>s.y)))/h*2 +
+        (Math.max(...g.map(s=>s.x))-Math.min(...g.map(s=>s.x)))/w;
+      if (!best || score < best.score) best = {score,seats:g};
+    }
+    return {seats:best.seats.sort((a,b)=>a.y-b.y || a.x-b.x),kind:'same_coach'};
+  }
+  function adjacentPairs(seats){
+    if(!seats.length)return [];
+    const h=median(seats.map(s=>s.h)),w=median(seats.map(s=>s.w)),pairs=[];
+    for(const a of seats)for(const b of seats){
+      if(a.coach!==b.coach||b.x<a.x+a.w)continue;
+      if(Math.abs((a.y+a.h/2)-(b.y+b.h/2))>h*0.4||b.x-(a.x+a.w)>w*0.65)continue;
+      if(seats.some(c=>c!==a&&c!==b&&c.x>a.x&&c.x<b.x&&Math.abs(c.y+c.h/2-(a.y+a.h/2))<=h*0.4))continue;
+      pairs.push([a,b]);
+    }
+    return pairs.sort((a,b)=>a[0].y-b[0].y||a[0].x-b[0].x);
+  }
+  function familyPairValid(items,ids){
+    const chosen=new Set(ids);
+    return adjacentPairs(items).some(p=>p.every(s=>chosen.has(s.id)));
+  }
+  function dhakaTime(date,time) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}(:\d{2})?$/.test(time)) throw new Error('Enter a release date and time.');
+    const value = `${date}T${time.length===5?time+':00':time}+06:00`;
+    const ms = Date.parse(value);
+    if (!Number.isFinite(ms) || new Date(ms+6*3600000).toISOString().slice(0,19) !== value.slice(0,19)) throw new Error('Invalid release date or time.');
+    return ms;
+  }
+  function gate(now,target,fired,visible,lateLimit=2000) {
+    if (fired) return 'done';
+    if (!visible) return 'stop_hidden';
+    if (now < target) return 'wait';
+    return now-target > lateLimit ? 'stop_late' : 'fire';
+  }
+  function isProtectedAction(text) {
+    return /\b(pay|payment|confirm|purchase now|login|log in|sign in|agree|accept|otp|captcha|verify|refund|cancel ticket)\b|পেমেন্ট|পরিশোধ|শর্ত|ওটিপি|ক্যাপচা/i.test(norm(text));
+  }
+  const api = {norm,quantity,seatRange,chooseSeatRange,chooseSeats,adjacentPairs,familyPairValid,dhakaTime,gate,isProtectedAction};
+  root.RRCore = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

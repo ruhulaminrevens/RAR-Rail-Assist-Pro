@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.zip
+*.log
+.env*
+upload/
+diagnostics/
+*Setup.json
+*Diagnostics.json
+*cookies*
+*credential*
+build/

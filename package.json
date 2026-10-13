@@ -1,0 +1,24 @@
+{
+  "name": "rar-rail-assist",
+  "version": "0.5.2",
+  "private": true,
+  "description": "Personal Bangladesh Railway browser assistant",
+  "homepage": "https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/issues"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "node scripts/check.cjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "linkedom": "0.18.13"
+  }
+}

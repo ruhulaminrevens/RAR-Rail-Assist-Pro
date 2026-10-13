@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "RAR Rail Assist",
+  "version": "0.5.2",
+  "description": "Personal railway assistant with automatic train, coach and seat detection. Uses the normal site checkout.",
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Show or hide RAR Rail Assist"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://eticket.railway.gov.bd/*",
+        "https://train.shohoz.com/*"
+      ],
+      "js": [
+        "timing.js",
+        "core.js",
+        "site-adapter.js",
+        "engine.js",
+        "assistant.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

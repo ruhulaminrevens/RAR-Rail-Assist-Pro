@@ -1,0 +1,135 @@
+'use strict';
+const allowed = url => { try { const u=new URL(url); return u.protocol==='https:' && ['eticket.railway.gov.bd','train.shohoz.com'].includes(u.hostname); } catch { return false; } };
+let queue = Promise.resolve();
+const timingTypes=['timing_save','timing_prepare','timing_dispatch','timing_claim','timing_cancel','timing_export'];
+const timingKey=id=>`railTimingTab:${id}`;
+const statusKey=id=>`railRunStatus:${id}`;
+function safeExpected(value){
+  if(!value||!Array.isArray(value.seats)||value.seats.length<2||value.seats.length>4)return null;
+  const seats=value.seats.map(v=>String(v||'').trim());
+  if(seats.some(v=>!/^[A-Z\u0980-\u09ff][A-Z\u0980-\u09ff\d_ ]{0,13}-[0-9\u09e6-\u09ef]{1,3}$/i.test(v))||new Set(seats).size!==seats.length)return null;
+  const targetCount=Number(value.targetCount),requestedCount=Number(value.requestedCount);
+  if(targetCount!==seats.length||!Number.isInteger(requestedCount)||requestedCount<targetCount||requestedCount>4)return null;
+  return {seats,targetCount,requestedCount,coach:String(value.coach||'').slice(0,24)};
+}
+// All timing mutations use the SAME background queue. No page-side read/modify/write.
+async function timingMessage(message,sender,lock){
+  const key=timingKey(sender.tab.id),storage=chrome.storage.session;
+  let rec=(await storage.get(key))[key];
+  const origin=new URL(sender.url).origin,now=Date.now();
+  const owns=rec&&rec.token===message.token&&rec.origin===origin;
+  const active=lock&&lock.tabId===sender.tab.id&&lock.token===message.token&&lock.until>now;
+  if(message.type==='timing_export')return {ok:true,segments:rec?.origin===origin?rec.segments:[],status:rec?.status||'unavailable'};
+  if(message.type==='timing_save'){
+    const x=message.snapshot;
+    if(!x?.segment?.id||JSON.stringify(x).length>200000)return {ok:false};
+    if(!owns){if(!active)return {ok:false};rec={token:message.token,origin,sourceDoc:sender.documentId||null,segments:[],status:'running'};}
+    if(rec.status==='cancelled')return {ok:false};
+    const id=x.segment.id,at=rec.segments.findIndex(v=>v.segment.id===id);
+    if(at<0)rec.segments.push(x);
+    else if((x.revision||0)>=(rec.segments[at].revision||0))rec.segments[at]=x;
+    // Preserve the handoff even if a long run has many page segments.
+    if(rec.segments.length>8)rec.segments=rec.segments.slice(-8);
+  }else if(message.type==='timing_prepare'){
+    if(!active||new URL(sender.url).pathname!=='/booking/train/search')return {ok:false};
+    if(!owns)rec={token:message.token,origin,sourceDoc:sender.documentId||null,segments:[],status:'running'};
+    if(rec.status==='cancelled')return {ok:false};
+    const x=message.snapshot;
+    if(x?.segment?.id&&JSON.stringify(x).length<=200000){
+      const at=rec.segments.findIndex(v=>v.segment.id===x.segment.id);
+      if(at<0)rec.segments.push(x);
+      else if((x.revision||0)>=(rec.segments[at].revision||0))rec.segments[at]=x;
+      if(rec.segments.length>8)rec.segments=rec.segments.slice(-8);
+    }
+    const expected=safeExpected(message.expected);if(message.expected&&!expected)return {ok:false};
+    rec.sourceDoc=sender.documentId||null;
+    if(expected)rec.expected=expected;
+    rec.pending={state:'prepared',created:now,expires:now+120000};
+  }else if(message.type==='timing_cancel'){
+    if(!owns)return {ok:false};
+    rec.status='cancelled';delete rec.pending;
+  }else if(message.type==='timing_dispatch'){
+    if(!owns||rec.status==='cancelled'||!rec.pending||rec.pending.expires<=now||
+       (rec.sourceDoc&&sender.documentId!==rec.sourceDoc))return {ok:false};
+    rec.pending.state='dispatched';rec.pending.dispatched=message.wall||now;
+    rec.status='continue_dispatched';
+  }else if(message.type==='timing_claim'){
+    if(!rec||rec.origin!==origin||rec.status==='cancelled'||new URL(sender.url).pathname!=='/booking/train/trip-info')return {ok:false};
+    if(rec.status==='handoff')return {ok:true,claimed:false,expected:rec.expected||null};
+    if(!rec.pending)return {ok:false};
+    if(rec.pending.expires<=now){delete rec.pending;await storage.set({[key]:rec});return {ok:false};}
+    // A landing may arrive before the dispatch message; retain it without claiming success.
+    if(!rec.pending.landing)rec.pending.landing={wall:message.wall||now};
+  }
+  if(rec.pending?.state==='dispatched'&&rec.pending.landing&&rec.status!=='cancelled'){
+    rec.segments.push({schema:'rar-timing/0.2',revision:1,
+      segment:{id:'handoff',kind:'handoff',path:'/booking/train/trip-info',started_wall:rec.pending.landing.wall},
+      marks:[{name:'handoff_observed_at',at:0,wall:rec.pending.landing.wall}],waits:[],summary:{}});
+    rec.status='handoff';delete rec.pending;
+  }
+  await storage.set({[key]:rec});
+  return {ok:true,claimed:rec.status==='handoff',expected:rec.expected||null};
+}
+
+function searchIdentity(value){
+  try { const u=new URL(value);if(!allowed(value)||u.pathname!=='/booking/train/search')return null;
+    const keys=['fromcity','tocity','doj','class'];if(!keys.every(k=>u.searchParams.has(k)))return null;
+    return JSON.stringify([u.origin,u.pathname,...keys.map(k=>u.searchParams.get(k))]);
+  } catch{return null;}
+}
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (!allowed(sender.url) || sender.tab?.id === undefined || ![...timingTypes,'run_status_get','run_status_save','run_status_clear','acquire','heartbeat','release','navigate','claim_navigation'].includes(message?.type)) return;
+  queue = queue.catch(()=>{}).then(async () => {
+    const {railRunLock:lock} = await chrome.storage.session.get('railRunLock');
+    if(timingTypes.includes(message.type)){reply(await timingMessage(message,sender,lock));return;}
+    if(message.type==='run_status_get'){
+      const rec=(await chrome.storage.session.get(statusKey(sender.tab.id)))[statusKey(sender.tab.id)];
+      reply({ok:true,status:rec?.origin===new URL(sender.url).origin?rec.status:null});return;
+    }
+    if(message.type==='run_status_clear'){
+      await chrome.storage.session.remove(statusKey(sender.tab.id));reply({ok:true});return;
+    }
+    if(message.type==='run_status_save'){
+      const value=message.status;
+      if(!value||JSON.stringify(value).length>12000){reply({ok:false});return;}
+      await chrome.storage.session.set({[statusKey(sender.tab.id)]:{origin:new URL(sender.url).origin,status:value}});
+      reply({ok:true});return;
+    }
+    const same = lock?.tabId === sender.tab.id && lock?.token === message.token;
+    const active = lock && lock.until > Date.now();
+    if(message.type==='claim_navigation'){
+      if(!lock?.navigation||lock.tabId!==sender.tab.id){reply({ok:false});return;}
+      if(!active||lock.navigation.expires<Date.now()){reply({ok:false,reason:'Search page load হওয়ার আগে resume window শেষ হয়েছে। আবার Run/Arm দিন।'});return;}
+      if(searchIdentity(sender.url)!==lock.navigation.identity){reply({ok:false,reason:'Search journey বদলে গেছে; নিরাপত্তার জন্য automatic resume বন্ধ।'});return;}
+      const plan=lock.navigation.plan;delete lock.navigation;lock.until=Date.now()+35000;
+      await chrome.storage.session.set({railRunLock:lock});reply({ok:true,token:lock.token,plan});return;
+    }
+    if (message.type === 'release') {
+      if (same) await chrome.storage.session.remove('railRunLock');
+      reply({ok:true}); return;
+    }
+    if (message.type === 'heartbeat' && (!active || !same)) { reply({ok:false,reason:'Run lock expired. Arm again.'}); return; }
+    if(message.type==='navigate'){
+      const identity=searchIdentity(message.target);
+      if(!active||!same||!identity||new URL(message.target).origin!==new URL(sender.url).origin||!message.plan||JSON.stringify(message.plan).length>4096){reply({ok:false,reason:'Cannot prepare this search navigation.'});return;}
+      lock.navigation={identity,plan:message.plan,expires:Date.now()+90000};lock.until=Date.now()+95000;
+      await chrome.storage.session.set({railRunLock:lock});reply({ok:true});return;
+    }
+    if (active && !same) { reply({ok:false,reason:'Another railway tab already has an active run. Stop it first.'}); return; }
+    if (typeof message.token !== 'string' || message.token.length > 80) { reply({ok:false}); return; }
+    await chrome.storage.session.set({railRunLock:{tabId:sender.tab.id,token:message.token,until:Date.now()+35000,...(same&&lock.navigation?{navigation:lock.navigation}:{})}});
+    reply({ok:true});
+  }).catch(()=>reply({ok:false,reason:'The local run lock is unavailable.'}));
+  return true;
+});
+chrome.action.onClicked.addListener(tab => {
+  if (tab.id !== undefined) chrome.tabs.sendMessage(tab.id,{type:'toggle'}).catch(()=>{});
+});
+chrome.tabs.onRemoved.addListener(tabId => {
+  queue = queue.catch(()=>{}).then(async()=>{
+    const {railRunLock:lock} = await chrome.storage.session.get('railRunLock');
+    if (lock?.tabId === tabId) await chrome.storage.session.remove('railRunLock');
+    await chrome.storage.session.remove(timingKey(tabId));
+    await chrome.storage.session.remove(statusKey(tabId));
+  });
+});

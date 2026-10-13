@@ -1,0 +1,113 @@
+# Version history
+
+## Repository — RAR-Rail-Assist-Pro · 13 October 2026
+
+- v0.5.2 imported unchanged: every v0.5.2 file in `extension/`, `tests/`, `scripts/` and `practice/` is byte-identical to the v0.5.2 release (`scripts/` only gains `package_extension.py`).
+- Added the repository README, install guide, architecture, known issues (from the v0.5.2 audit V2), security policy and release notes.
+- Added CI (tests on Node 20/22/24, source check, benchmark) and a tag-driven Release workflow that publishes the installable extension ZIP with SHA-256 sums.
+- Added `scripts/package_extension.py`, a reproducible extension ZIP with `manifest.json` at the root.
+- No extension behaviour changed; the known issues M4 and H1 remain until v0.5.3.
+
+## 0.5.2 — Glass Compact UI · 15 September 2026
+
+- Removed the permanent login/Search instruction block from the main panel; current status and journey state already provide the necessary guidance.
+- Added a restrained frosted 3D glass surface using static translucent gradients, borders, inset highlights and shadows.
+- Blur is limited to the panel, mini bar and sticky action strip, uses no animation or JavaScript, and falls back to the translucent background when unsupported.
+- `prefers-reduced-transparency` disables backdrop blur while preserving readability and operation.
+- Booking, seat parsing, retry, Stop, Continue and checkout state logic are unchanged.
+
+## 0.5.1 — Smart Retry mini bar · 15 September 2026
+
+- Collapsed mini bar now shows a context-aware green action beside the red Stop control: **Run** when ready and **Retry** after a clean error/Stop.
+- During an active or pending run, the green action becomes disabled (`Running`/`Wait`), so repeated clicks cannot start a duplicate run.
+- If Railway already shows selected seats, the action becomes **Check seats** and opens the full panel instead of starting another run.
+- At `/booking/train/trip-info` OTP/Verification checkout, both mini actions disappear; only checkout status remains.
+- Green/red glow uses static CSS text-shadow only—no animation loop, timer, observer or booking-path computation was added.
+- Existing 129-test suite includes the new state and checkout visibility assertions.
+
+## 0.5.0 — Reconciled Final · 15 September 2026
+
+- Main panel is narrower and removes the four repeated static explanations for family seating, Auto Continue, XTR and ticket issuance. The logic remains enforced; compact live state stays visible.
+- Screenshot-style green **In Progress** seats remain blocked. The adapter never guesses an unknown state as Available and now reports readable Available versus Booked/In Progress counts.
+- A suspicious or partially rendered map receives a short stability window before the coach is rejected. Dropdown counts remain discovery hints; the rendered map remains authoritative.
+- Hit testing temporarily ignores the extension overlay, preventing the panel itself from causing a false “control covered” stop. A real Railway modal or site overlay still stops the action.
+- Continue preparation persists exact expected seat IDs, coach, requested count and accepted fallback count for the checkout handoff.
+- On `/booking/train/trip-info`, booking controls and Run/Stop are hidden. A reconciliation card compares Railway Journey Details with the exact prepared selection and warns on count or identity mismatch.
+- Checkout extraction is limited to coach, class and seat identities; passenger/contact fields are not collected.
+- 129 automated tests pass, including the supplied green-seat/In Progress case, compact UI assertions, prepared handoff identity and checkout mismatch reconciliation.
+
+## 0.4.0 — Smart Family workflow · 15 September 2026
+
+- Compact 380px panel with sticky status and Run/Stop controls, clearer fallback labels and visible run phases.
+- Saved `includeExtra` opt-in lets Auto inspect XTR coaches; default remains OFF and charge/notice acceptance stays manual.
+- Advertised coach counts rank discovery but never exclude a coach before its fresh map is read.
+- Equal-size fallback keeps the latest/current valid coach, avoiding an otherwise unnecessary return switch while still reparsing before clicks.
+- Terminal result survives same-tab content-script reload through serialized session storage. A new Run clears it. Navigation resume window increased from 30 to 90 seconds with explicit expiry/journey-mismatch errors.
+- Selection acknowledged, final selection verified, Continue dispatched and checkout observed are distinct UI phases.
+- Timing snapshot and pending Continue intent can be prepared in one background transaction; Stop and final fresh verification remain boundaries.
+- 125 automated tests pass, including compact-panel structure, XTR, stale-count, status persistence and slow-resume-window cases. Synthetic DOM tests are not live booking or native browser visual QA.
+- Same permissions/hosts; no CAPTCHA, authentication, notice or payment automation.
+
+## 0.3.3 — Preserve terminal run status · 14 September 2026
+
+- Confirmed v0.3.2 bug: routine scan replaced run errors and Stop messages with the generic train-count prompt. Reproduced in the real panel/background VM harness before the fix.
+- Routine train-list refresh and Read page preserve the terminal status until a new run starts. Current checkout/blocker messages and explicit user actions may still show their own status.
+- Diagnostics includes the current page's last run result (message, outcome, error flag, finish time). This in-memory record does not survive full page reload or extension replacement.
+- 118 tests pass: 114 prior tests plus four focused integration regressions (failure preservation, Stop preservation, corrected new run, late results after timeout).
+- Seat selection, quantity fallback, Arm navigation and wait deadlines unchanged. The supplied screenshot does not identify the underlying Arm failure; timing evidence is still needed. This release fixes lost error visibility, not an established Arm root cause.
+- No additional permissions or live booking performed.
+
+## 0.3.2 — Authorized family quantity fallback · 14 September 2026
+
+- Desired 2/3/4 and user-visible minimum 2..desired; migrated minimum defaults to 2 as requested. Set minimum=desired for exact quantity.
+- Discovery prioritizes coaches advertised to fit the desired count; first valid full-count group ends discovery. Otherwise use the largest authorized fallback from scanned coaches.
+- Mandatory geometric adjacent pair, one coach, sequential acknowledgements and one checked Continue retained.
+- Revisit fallback coach using a fresh map; no cross-map node/state cache. Freeze target before the first seat click; conflict never triggers a smaller purchase or replacement retry.
+- Preview is explicitly limited to the currently open coach. Summary and timing distinguish desired, minimum and selected target.
+- 114 tests pass: 98 prior tests plus 12 fallback regression/property tests and 4 real panel/worker integration tests. 0/2/2 screenshot scenario included.
+- No new permissions, hosts, external services, credential handling or payment automation. Local checks are not a comprehensive security audit or live speed guarantee.
+- Native browser and live reservation QA not performed for this release.
+
+## 0.3.1 — Automatic Continue hotfix · 14 September 2026
+
+- User-facing Run always advances once after complete selection and final verification.
+- Persisted `advance:false` from previous versions migrates to true.
+- Auto Continue displayed as locked ON; no second user confirmation required.
+- Resumed search plans also request automatic Continue.
+- Preview, Stop/Esc, conflict checks, family rule, quantity and payment boundaries retained.
+- 98 automated tests pass, including 2/3/4-seat migration through the real panel/background harness.
+- No new live booking or native browser QA performed for this hotfix.
+
+## 0.3.0 — Family Edition · 14 September 2026
+
+Baseline: original v0.2.1 source; reviewed Phase 0 pure timing recorder and engine markers were selectively integrated. Experimental page-side handoff writer and dual observer parsing were replaced.
+
+### Added
+- Mandatory minimum adjacent pair for 2/3/4 seats; pair-first selection and remaining seats nearby in the same coach.
+- Final exact selected-ID and family geometry verification, including after async pre-Continue preparation.
+- Serialized background timing writer, real browser tab ownership, prepared/dispatch/landing/cancel lifecycle, expiry and revision-aware upsert.
+- Family summary, Preview pair IDs, partial-selection message and error-page diagnostics.
+- Reproducible benchmark and focused correctness/integration tests.
+
+### Optimized
+- Per-snapshot memoization only; no persistent stale seat-map cache.
+- Single legend candidate list per snapshot.
+- Mutation-driven readiness wake with 100ms fallback; no independent observer predicate loop.
+- Skip unnecessary scroll while keeping occlusion and connected-node checks.
+
+### Retained
+- Exact requested quantity, one coach, sequential acknowledged clicks, one optional Continue.
+- Stop/Esc, hidden-tab stop, single active run, fresh scheduled search, unsupported-state stop.
+- User handles authentication, OTP, passenger information and payment.
+
+### Known validation limits
+Native browser QA unavailable in the build environment; live v0.3.0 reservation and peak-load timing not verified. See VALIDATION.md.
+
+## 0.2.2 — external Phase 0 review candidates
+Not adopted wholesale. Several local handoff attribution/concurrency issues were found during review. Do not install an earlier review ZIP expecting the v0.3.0 family rule.
+
+## 0.2.1 — checkout control fix
+Checkout status corrected and Run/Arm/Preview locked; 67 local tests in the historical record.
+
+## 0.2.0 — automatic adapter
+Automatic train/class/coach/seat discovery replaced manual calibration.

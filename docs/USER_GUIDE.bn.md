@@ -1,0 +1,176 @@
+# RAR Rail Assist v0.5.2 — Glass Compact
+
+**আপনার পরিবার: ২/৩/৪টি সিটের মধ্যে অন্তত ২টি পাশাপাশি, aisle-এর একই পাশে। বাকি সিট একই বগিতে কাছাকাছি।**
+
+এই rule panel-এ বাধ্যতামূলক। পুরোনো loose seating preferences migrate হয়। Pair না পেলে extension ছড়ানো সিট নিয়ে Continue দেয় না।
+
+## v0.5.2-এর মূল পরিবর্তন
+
+- অপ্রয়োজনীয় স্থায়ী login/Search instruction block সরানো হয়েছে; panel আরও ছোট হয়েছে।
+- Panel, cards, inputs ও minimized bar-এ static frosted 3D glass styling যোগ হয়েছে।
+- কোনো animation বা JavaScript visual loop নেই। Unsupported/reduced-transparency browser-এ readable fallback background থাকবে।
+- Booking, parsing, Run/Retry, Stop ও checkout operation v0.5.1-এর মতোই আছে।
+
+## v0.5.1-এর মূল পরিবর্তন
+
+- Minimized bar-এ লাল glowing **Stop**-এর পাশে সবুজ context-aware action আছে: ready হলে **Run**, clean error/Stop-এর পরে **Retry**।
+- Run চললে action disabled হয়ে **Running/Wait** দেখায়; duplicate Run শুরু হয় না। আগে selected seat থাকলে **Check seats** full panel খুলবে, নতুন Run দেবে না।
+- `/booking/train/trip-info` OTP/Verification ধাপে পৌঁছালে Run/Retry এবং Stop—দুটিই লুকিয়ে শুধু checkout status থাকবে।
+- Glow static CSS; কোনো animation timer বা booking-path কাজ যোগ হয়নি।
+
+## v0.5.0-এর মূল পরিবর্তন
+
+- Main UI থেকে family rule, Auto Continue, XTR এবং ticket disclaimer-এর পুনরাবৃত্ত static লেখা সরানো হয়েছে। Live status ও বর্তমান plan সামনে থাকে।
+- Railway legend-এর সবুজ seat **In Progress** হিসেবে blocked থাকে; extension কোনো unknown state-কে Available ধরে click করে না।
+- Map render সন্দেহজনক হলে স্বল্প সময় stability যাচাই হয়। Error-এ map-এর Available এবং Booked/In Progress সংখ্যা আলাদা দেখা যায়।
+- Extension panel নিজে site control ঢেকে false stop তৈরি করবে না; প্রকৃত site notice/modal থাকলে action বন্ধ থাকবে।
+- Checkout page-এ booking controls গোপন হয়ে Railway seat বনাম Run-এর exact expected seat reconciliation দেখা যায়। ১/৩-এর মতো mismatch হলে payment-এর আগে warning দেখায়।
+
+## v0.4.0-এর মূল পরিবর্তন
+
+- Compact modern panel: status ও Run/Stop সবসময় সামনে; current phase আলাদা badge-এ দেখা যায়।
+- Auto-তে **XTR বগিও খুঁজুন** opt-in একবার save করলে পরের run-এ থাকে। Default OFF। XTR charge/notice স্বয়ংক্রিয়ভাবে accept হয় না।
+- Coach dropdown-এর advertised count শুধু ranking hint। Count 0/পুরোনো হলেও fresh map-এ সিট থাকলে বগিটি বাদ পড়ে না।
+- সমান fallback group-এর জন্য আগের বগিতে অপ্রয়োজনীয় ফিরে যাওয়া কমানো হয়েছে; বর্তমানে খোলা valid group fresh parse করে ব্যবহার করে।
+- terminal error/Stop একই tab-এর reload/navigation-এর পর session-এ থাকে। Scheduled search resume window 30 থেকে 90 seconds; mismatch/expiry হলে কারণ দেখায়। এটি আগের live Arm failure-এর নিশ্চিত root cause নয়।
+- Seat acknowledgement, selection verified, Continue dispatched এবং checkout observed আলাদা status। Continue পাঠানো মানেই checkout/issued ticket নয়।
+- Continue-এর আগে timing snapshot + intent একটি serialized message-এ save হয়; cancellation ও final seat verification অপরিবর্তিত।
+
+## Quantity fallback
+
+আপনার অনুমোদিত default: **পছন্দের সংখ্যা ২/৩/৪; সর্বনিম্ন ২; একই বগিতে পাশাপাশি জোড়া আবশ্যক; Auto Continue ON।** Panel-এ সর্বনিম্ন ২ থেকে পছন্দের সংখ্যা পর্যন্ত বেছে নিতে পারবেন। তিনটি সিটই প্রয়োজন হলে চাই ৩ / সর্বনিম্ন ৩ দিন।
+
+- আগে eligible সাধারণ বগিতে চাওয়া পুরো সংখ্যার valid family group খোঁজে। একটি পাওয়া গেলে আর বগি বদলে আরও ভালো layout খুঁজতে সময় ব্যয় করে না।
+- পুরো সংখ্যা কোথাও না পেলে, দেখা valid group-গুলোর মধ্যে সর্বাধিক অনুমোদিত সংখ্যা নেয়: ৪ → ৩ → ২। এটি একাধিক বগিতে সিট ভাগ করে না।
+- যেমন GA ০ / GHA ২ / UMA ২, চাই ৩ / সর্বনিম্ন ২ হলে: GHA বা UMA-তে valid pair থাকলে সেটি নেয়। খালি ২টি থাকলেই পাশাপাশি ধরে না।
+- Coach count শুধু discovery hint; আসল map থেকে geometry ও availability যাচাই হয়। Auto-তে XTR default-এ বাদ; saved opt-in চালু করলে XTR map-ও দেখে। নির্দিষ্ট বগি বাছলে অন্য বগিতে যায় না।
+- Fallback coach-এ ফিরলে নতুন করে map পড়ে group বানায়। পুরোনো node/state cache থেকে click হয় না। আগে দেখা group আর না থাকলে থামে।
+- একটি seat click শুরু হলে target count স্থির। পরে conflict হলে remaining acknowledged pair নিয়ে স্বয়ংক্রিয় Continue হয় না; partial selection জানিয়ে থামে।
+- Preview শুধু বর্তমানে খোলা বগির ফল দেখায়; Run-এর অন্য বগি যাচাইকে অনুকরণ করে না।
+- সংরক্ষিত পুরোনো preference-এ minimum না থাকলে panel-এ ২ দেখাবে। Run-এর আগে **চাই / সর্বনিম্ন** summary মিলিয়ে নিন।
+
+## Auto Continue
+
+আপনার নির্দেশ অনুযায়ী Run সব সিট নির্বাচন ও final verification-এর পরে Continue Purchase একবার চাপবে। Auto Continue স্থায়ীভাবে ON; আগের saved OFF setting migrate হয়। আলাদা confirmation click লাগে না। Readiness/seat conflict, Stop/Esc বা blocked control থাকলে Continue দেওয়া হবে না। Preview এখনো কোনো সিট select বা Continue করে না। OTP ও payment ব্যবহারকারীর হাতে। Continue মানেই issued ticket নয়।
+
+## Install / update
+
+1. ZIP সম্পূর্ণ Extract All করুন, একটি স্থায়ী folder-এ রাখুন।
+2. Chrome-এ `chrome://extensions` অথবা Edge-এ `edge://extensions` খুলুন।
+3. পুরোনো RAR Rail Assist Remove করুন। Developer mode চালু করুন।
+4. Load unpacked → package-এর `extension` folder নির্বাচন করুন (`manifest.json` ওই folder-এ)।
+5. Railway tab Refresh করুন। Panel-এ **Smart family booking · 0.5.2** মিলিয়ে নিন।
+6. Extension চালাতে Node/Python/server/API key লাগে না।
+
+পুরোনো version সরালে তার preferences হারাতে পারে। নতুন version-এ journey ও seat count মিলিয়ে নেবেন। Extract করা folder মুছবেন না।
+
+## কীভাবে ব্যবহার করবেন
+
+1. নিজের browser-এ official railway site-এ login করুন; English interface ব্যবহার করুন।
+2. From, To, date ও class দিয়ে স্বাভাবিক Search Trains দিন।
+3. Panel-এ train বেছে journey summary মিলিয়ে নিন। ২/৩/৪টি সিট এবং কম পাওয়া গেলে exact না minimum—সহজ ভাষার option বেছে নিন।
+4. Coach Auto রাখলে সাধারণ coach খুঁজবে। XTR-ও দেখতে চাইলে saved checkbox চালু করুন; নির্দিষ্ট coach-ও বাছতে পারেন।
+5. Optional Preview: সাইটের Book Now দিয়ে map খুলুন → সিট Preview। এটি কোনো সিট click করে না। Pair ও প্রস্তাবিত সিট status-এ দেখাবে।
+6. Run দিন। পাশাপাশি জোড়াটি আগে select হবে; প্রতিটি acknowledgement দেখে পরের seat click হবে।
+7. নির্ধারিত target-এর সব selected ID ও family pair আবার যাচাই করে, Continue Purchase স্বয়ংক্রিয়ভাবে একবার চাপবে।
+8. OTP, passenger details ও payment সাইটে নিজে সম্পন্ন করবেন। Checkout-এ Run/Arm বন্ধ থাকে।
+
+## Family rule — নির্বাচিত সংখ্যার উদাহরণ
+
+| Requested seats | কী গ্রহণযোগ্য |
+|---|---|
+| ২ | একই সারিতে, aisle-এর একই পাশে একটি pair |
+| ৩ | একটি pair + একই বগিতে কাছাকাছি আরেকটি |
+| ৪ | একটি pair + একই বগিতে কাছাকাছি আরও দুটি; দ্বিতীয় pair বাধ্যতামূলক নয় |
+
+সব সিট একসঙ্গে পাশাপাশি পাওয়া গেলে সেটি আগে নেয়। না হলে valid pair থেকে nearest remaining seats বেছে compact group তৈরি করে। একই বগিতে কাছাকাছি বাছাই একটি distance heuristic; সব সম্ভাব্য combination-এর global optimality দাবি করা হচ্ছে না।
+
+**Adjacency দৃশ্যমান seat-map geometry থেকে নির্ধারিত।** ধারাবাহিক seat number মানেই পাশাপাশি নয়। অস্বাভাবিক schematic/berth layout-এ physical seating relationship নিশ্চিত নাও হতে পারে; Preview ও railway map মিলিয়ে নিন। এই build সব train/coach layout-এ live verified নয়।
+
+## সমস্যা হলে
+
+| Status | মানে / করণীয় |
+|---|---|
+| Family rule: পাশাপাশি ২টি নেই | Eligible coach-এ pair পাওয়া যায়নি। Preference silently loosen করা হয়নি। |
+| No longer available / conflict | অন্য কেউ seat নিয়েছে বা state বদলেছে; পরের click/Continue থেমেছে। |
+| Partial selection | ইতিমধ্যে কয়েকটি সিট selected থাকতে পারে; সাইটে দেখুন। Automatic deselect/rollback/retry হয় না। |
+| Layout changed | Selected group-এর pair geometry বদলেছে; Continue দেওয়া হয়নি। |
+| Booking error page | সাইটের error দেখুন। ওই পেজ থেকে নতুন Run চলবে না। |
+| Login / OTP / verification / charge notice | সাইটে নিজে সম্পন্ন করুন। |
+| Control ঢাকা আছে | Notice দেখুন, panel ছোট করুন। অন্ধভাবে click করা হয় না। |
+| Timing নেই | এই tab-এ record হয়নি বা browser session শেষ। Booking success অনুমান করবেন না। |
+
+Stop/Esc future actions থামায়। ইতিমধ্যে সাইটে পৌঁছানো request ফিরিয়ে নিতে পারে না; selected seats review করুন।
+
+## Speed improvements
+
+- একটি synchronous map snapshot-এর মধ্যে repeated style/rect/visibility reads memoize করা হয়।
+- Snapshot শেষ হলে memo পুরোপুরি বাদ যায়। পরের poll/click-এ fresh geometry, legend ও seat state পড়া হয়।
+- Legend-এর একই candidate list একই snapshot-এ পুনর্ব্যবহার হয়।
+- DOM mutation হলে checked readiness predicate আগে আবার চালানো হয়; event না এলে ১০০ms fallback। Duplicate observer-side full parsing নেই।
+- Discovery-তে পুরো সংখ্যার সম্ভাবনাযুক্ত বগি আগে দেখে; valid পুরো group পেলে আগেই search থামে। সমান fallback হলে বর্তমানে খোলা valid coach নেয়, তাই শুধু আগের সমান group-এ ফেরার switch লাগে না।
+- Control viewport-এ থাকলে অপ্রয়োজনীয় scroll বাদ; fresh rect ও occlusion check বজায় থাকে।
+- Coach পরিবর্তনের existing stabilization check ও ১৫০ms wait রাখা হয়েছে। Armed run fresh search-ও বজায় আছে।
+
+## Timing ও handoff reliability
+
+Timing metadata শুধু একটি serialized background writer পরিচালনা করে। Ownership browser-provided `sender.tab.id` দিয়ে নির্ধারিত; site sessionStorage ID দিয়ে নয়।
+
+1. Continue-এর আগে checked selection snapshot ও pending intent একই serialized background transaction-এ prepare হয়।
+2. Await-এর পরে cancellation এবং selection আবার যাচাই করা হয়।
+3. Click-এর পরে dispatch message যায়। শুধু prepared intent handoff success নয়।
+4. Checkout আগে এলে landing observation অপেক্ষা করে; matching dispatch এলে handoff তৈরি হয়।
+5. Claim, cancel, save ও dispatch একই queue-তে চলে; segment ID + revision পুরোনো snapshot overwrite আটকায়।
+6. Pending intent ১২০ সেকেন্ডে expire হয়। Stop/error সেটি cancel করে; late dispatch/preparation ফিরিয়ে আনে না।
+
+Save timing একই tab-এর latest run export করে। Data `chrome.storage.session`-এ থাকে: navigation/service-worker restart-এ থাকে, browser restart/extension reload-এর পর স্থায়ী ইতিহাস নয়। Tab close হলে ওই tab-এর timing মুছে যায়।
+
+**Instrumented time মোট extension time নয়।** Export-এর coverage তালিকা, সব outcome-এর wait duration ও status পড়ুন। Unload/message delivery ব্যর্থ হলে timing/handoff অনুপস্থিত হতে পারে; সেটি সফল booking প্রমাণ করে না। কোনো payment result সংগ্রহ করা হয় না।
+
+## Offline practice
+
+`START_HERE.html` খুলে Offline Practice চাপুন, অথবা `practice/practice.html` খুলুন। একই core, adapter, engine, panel এবং background timing queue একটি fictional site-এ চলে। কোনো real ticket, login বা payment নেই।
+
+Practice-এ train 771, একই journey, Run now ব্যবহার করুন। Date navigation বা release scheduling অনুকরণ করা হয় না। আবার শুরু করতে page Reload করুন।
+
+## Validation status
+
+- ১২৯টি Node automated test pass, including baseline regressions, compact panel structure, strict In Progress handling, XTR opt-in, stale advertised count, checkout reconciliation, resume/status persistence, family invariants, cancellation এবং concurrent storage lifecycle।
+- Family rule ১,০২৪ availability pattern × ২/৩/৪ requested count-এর ওপর invariant check করা হয়েছে।
+- Synthetic performance benchmark-এ old/new snapshot-এর seat ID, state, evidence ও geometry একই।
+- JavaScript/manifest/resource checks এবং ZIP integrity যাচাই করা হয়েছে; বিস্তারিত VALIDATION.md।
+- **এই পরিবেশে native Chrome/Edge visual/extension-install QA করা যায়নি:** browser executable অনুপস্থিত এবং download timeout হয়েছে।
+- v0.5.2-এর live authenticated booking, Eid load, physical seat adjacency বা issued ticket যাচাই হয়নি। পূর্ববর্তী user-reported success এই নতুন build-এর live verification নয়।
+
+এই package complete installable release; “সব live layout-এ নিশ্চিত” বা “২–৩ সেকেন্ডে নিশ্চিত ticket” দাবি নয়।
+
+## Privacy / action boundaries
+
+শুধু `storage` permission ও manifest-এর দুই exact HTTPS host। Hidden booking API, CAPTCHA bypass, parallel account booking, payment submission বা credentials collection নেই। Journey preferences local; timing export-এ train/coach/seat context থাকতে পারে। শেয়ার করার আগে দেখে নিন।
+
+## Developer checks
+
+Node 20+:
+
+```bash
+npm ci
+npm test
+npm run check
+node scripts/benchmark.cjs
+python scripts/package.py
+```
+
+`tests/fixtures/adapter-v0.2.1.cjs` শুধু benchmark reference; extension runtime-এ load হয় না।
+
+## Rollback
+
+পুরোনো v0.2.1 ZIP রেখে দিন। প্রয়োজনে বর্তমান extension Remove করে আগের `extension` folder Load unpacked এবং railway tab Refresh করুন। **পুরোনো version-এ mandatory family pair নেই।**
+
+Repository reference: https://github.com/ruhulaminrevens/RAR-Rail-Assist
+এই deliverable দিয়ে remote repository update করা হয়নি।
+
+## Status ও Arm evidence
+
+আগের build-এ পেজে train list বদলালে “ট্রেন পড়া হয়েছে… Run দিন” লেখা শেষ error-কে সরিয়ে দিত। v0.3.3-এর fix বহাল আছে। v0.5.2 একই tab-এর full reload/navigation-এর পরও terminal status session-এ রাখে; নতুন Run সেটি clear করে। Browser restart, extension reload/remove বা tab close-এর পর এটি স্থায়ী history নয়।
+
+আগের Arm reload-এর পর কেন থেমেছিল, supplied screenshot থেকে প্রতিষ্ঠিত হয়নি। v0.5.2 slow search-page load-এর resume window 90 seconds রাখে এবং expiry/journey mismatch-এর কারণ দেখায়। ২৫-second Train wait অপরিবর্তিত। সমস্যা হলে **Save timing** নিন; এই release পুরোনো unknown cause-কে নিশ্চিতভাবে fixed দাবি করে না।
