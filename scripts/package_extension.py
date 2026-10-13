@@ -49,6 +49,8 @@ def main():
     for script in manifest.get("content_scripts", []):
         needed.update(script.get("js", []))
         needed.update(script.get("css", []))
+    needed.update(manifest.get("icons", {}).values())
+    needed.update(manifest.get("action", {}).get("default_icon", {}).values())
     files = sorted(p for p in EXT.rglob("*") if p.is_file())
     if any(p.is_symlink() for p in EXT.rglob("*")):
         raise SystemExit("Symlinks are not allowed in extension/")

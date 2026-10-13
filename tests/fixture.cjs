@@ -16,6 +16,15 @@ function fixture(config={}){
   <button id="continue" disabled>CONTINUE PURCHASE</button><button id="close">Close</button></div></article>
   <article><header><h2>EKOTA EXPRESS (705)</h2></header><section><span class="seat-class-name">SNIGDHA</span><button class="book-now-btn">BOOK NOW</button></section></article>`;
   const $=s=>document.querySelector(s);
+  // Optional class boxes shaped like the official site's (div.single-seat-class): availability counts, and no
+  // Book Now button when no online ticket exists (the site renders the button only for online seats > 0).
+  for(const [name,box] of Object.entries(config.classBoxes||{})){
+    const section=[...document.querySelectorAll('#train771 .fare')].find(s=>s.querySelector('.seat-class-name').textContent===name);
+    const none=box.noButton||box.total===0||box.online===0;
+    section.classList.add('single-seat-class',none?'no-seat-available-wrap':'seat-available-wrap');
+    section.insertAdjacentHTML('beforeend',`<div class="seat-availability-box"><span class="available-text">Available Tickets (Counter + Online)</span>${box.total!==undefined?`<span class="all-seats">${box.total}</span>`:''}${box.online!==undefined?`<span class="online-seats">${box.online}</span>`:''}</div>`);
+    if(none)section.querySelector('.book-now-btn').remove();else if(box.disabled)section.querySelector('.book-now-btn').disabled=true;
+  }
   if(config.open!==false)$('#fares .fare').classList.add('active');
   const palette={available:'rgb(255, 255, 255)',selected:'rgb(31, 40, 74)',booked:'rgb(252, 192, 12)',in_progress:'rgb(9, 142, 75)'};
   $('#legend').innerHTML=Object.entries(palette).map(([state,bg])=>`<span><i data-w="14" data-h="14" data-bg="${bg}"></i> ${state==='in_progress'?'In Progress':state[0].toUpperCase()+state.slice(1)}</span>`).join('');

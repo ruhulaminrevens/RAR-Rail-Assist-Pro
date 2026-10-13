@@ -2,7 +2,7 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs'),vm=require('node:vm');
 const C=require('../extension/core.js'),A=require('../extension/site-adapter.js'),E=require('../extension/engine.js');const {fixture}=require('./fixture.cjs');
 async function harness(options={}){
-  const f=fixture({url:options.url,maps:options.maps,advertisedCounts:options.advertisedCounts,extraDialog:options.extraDialog}),messages=[],errors=[],timers=new Map(),storage={...options.storage};let serial=0,now=Date.parse('2026-09-13T01:59:00Z'),pointTarget,acquire;
+  const f=fixture({url:options.url,maps:options.maps,advertisedCounts:options.advertisedCounts,extraDialog:options.extraDialog,classBoxes:options.classBoxes,open:options.open,afterSeat:options.afterSeat}),messages=[],errors=[],timers=new Map(),storage={...options.storage};let serial=0,now=Date.parse('2026-09-13T01:59:00Z'),pointTarget,acquire;
   const {window,document}=f;
   if(options.checkoutHtml)document.querySelector('main').innerHTML=options.checkoutHtml;
   const proto=window.HTMLSelectElement.prototype,original=Object.getOwnPropertyDescriptor(proto,'value');
@@ -14,7 +14,7 @@ async function harness(options={}){
   if(options.maps)document.querySelector('#select-bogie').addEventListener('change',e=>f.select(e.target.value));
   const location=f.location;location.assign=value=>messages.push({type:'assigned',target:value});location.reload=()=>messages.push({type:'reload'});
   class Clock extends Date{static now(){return now;}}
-  const chrome={storage:{local:{get:async k=>({[k]:storage[k]}),set:async x=>Object.assign(storage,x),remove:async k=>{delete storage[k];}}},runtime:{
+  const chrome={storage:{local:{get:async k=>({[k]:storage[k]}),set:async x=>Object.assign(storage,x),remove:async k=>{delete storage[k];}}},runtime:{id:'test-extension',
     onMessage:{addListener:()=>{}},sendMessage:async message=>{messages.push(message);if(message.type==='claim_navigation')return options.claim||{ok:false};if(message.type==='acquire'&&options.deferAcquire)return new Promise(r=>{acquire=r;});return {ok:true};}
   }};
   const session=options.session||{};let backgroundListener;const mutations=[],pendingWrites=[];
@@ -36,7 +36,7 @@ async function harness(options={}){
   vm.runInContext(fs.readFileSync(require.resolve('../extension/assistant.js'),'utf8'),context);await settle();
   const shadow=document.querySelector('rar-rail-assist')?.shadowRoot,$=id=>shadow.getElementById(id);
   const choose=()=>{$('train').value='771';$('train').onchange();};
-  return {...f,$,messages,errors,storage,session,choose,settle,pendingWrites,mutate:()=>mutations.filter(m=>!m.dead).forEach(m=>m.cb([])),resolveAcquire:()=>acquire({ok:true}),advance:async ms=>{now+=ms;const due=[...timers.entries()].filter(([,t])=>t.at<=now);for(const [id,t]of due){if(!timers.has(id))continue;timers.delete(id);if(t.repeat)timers.set(id,{...t,at:now+t.repeat});await t.fn();}await settle();}};
+  return {...f,$,chrome,messages,errors,storage,session,choose,settle,pendingWrites,mutate:()=>mutations.filter(m=>!m.dead).forEach(m=>m.cb([])),resolveAcquire:()=>acquire({ok:true}),advance:async ms=>{now+=ms;const due=[...timers.entries()].filter(([,t])=>t.at<=now);for(const [id,t]of due){if(!timers.has(id))continue;timers.delete(id);if(t.repeat)timers.set(id,{...t,at:now+t.repeat});await t.fn();}await settle();}};
 }
 
 test('family panel uses real worker: selection, dispatch, handoff and export ownership',async()=>{
@@ -78,7 +78,7 @@ for(const count of [2,3,4])test(`saved Auto Continue OFF migrates to ON for ${co
 });
 
 test('panel minimum setting persists, stays in range and can require exact quantity',async()=>{
- const h=await harness({storage:{'rarRailAuto2:eticket.railway.gov.bd':{count:4,minCount:3}}});
+ const h=await harness({storage:{'rarRailAuto2:eticket.railway.gov.bd':{count:4,minCount:3,minRule:'full-v061'}}});
  assert.equal(h.$('minCount').value,'3');assert.equal(h.$('minCount').options.length,3);
  h.$('count').value='2';h.$('count').onchange();assert.equal(h.$('minCount').value,'2');
  h.$('count').value='4';h.$('count').onchange();h.$('minCount').value='4';h.$('minCount').onchange();
@@ -86,7 +86,7 @@ test('panel minimum setting persists, stays in range and can require exact quant
  assert.match(h.$('preflight').textContent,/কমানো হবে না/);
 });
 test('real panel and worker execute 3-to-2 fallback in one coach and Continue once',async()=>{
- const h=await harness({maps:{GA:['booked'],GHA:['available','available'],UMA:['available','available']},storage:{'rarRailAuto2:eticket.railway.gov.bd':{count:3,minCount:2}}});
+ const h=await harness({maps:{GA:['booked'],GHA:['available','available'],UMA:['available','available']},storage:{'rarRailAuto2:eticket.railway.gov.bd':{count:3,minCount:2,minRule:'full-v061'}}});
  h.choose();await h.$('run').onclick();
  for(let i=0;i<10&&!h.calls.includes('continue');i++)await h.advance(200);
  await h.settle();assert.deepEqual(h.errors,[]);assert.deepEqual(h.calls.filter(x=>x.startsWith('seat:')),['seat:UMA-1','seat:UMA-2']);
@@ -96,7 +96,7 @@ test('real panel and worker execute 3-to-2 fallback in one coach and Continue on
  assert.equal(h.$('run').disabled,true);
 });
 test('preview uses the minimum in the open coach without selecting or Continue',async()=>{
- const h=await harness({maps:{GA:['available','available']},storage:{'rarRailAuto2:eticket.railway.gov.bd':{count:3,minCount:2}}});
+ const h=await harness({maps:{GA:['available','available']},storage:{'rarRailAuto2:eticket.railway.gov.bd':{count:3,minCount:2,minRule:'full-v061'}}});
  h.choose();h.$('preview').onclick();assert.deepEqual(h.calls,[]);
  assert.match(h.$('status').textContent,/চাই 3টি \/ পাওয়া 2টি/);
 });
@@ -206,4 +206,108 @@ test('Arm checklist lists what is missing and enables Arm only when the required
  assert.match(h.$('checklist').textContent,/একটি ট্রেন বাছুন/);assert.equal(h.$('arm').disabled,true);
  h.choose();await h.settle();h.$('read').onclick();await h.settle();
  assert.match(h.$('checklist').textContent,/ট্রেন 771 বাছা হয়েছে/);assert.match(h.$('checklist').textContent,/Release 08:00:00/);assert.equal(h.$('arm').disabled,false);
+});
+
+// --- v0.6.1: no-ticket refresh, hidden-tab pause/resume, stale blocker status, opt-in disclaimer ---
+const noTickets={open:false,classBoxes:{SNIGDHA:{total:0},S_CHAIR:{total:0}}};
+const hide=(h,state='hidden')=>{h.document.visibilityState=state;h.document.dispatchEvent(new h.window.Event('visibilitychange'));};
+test('v0.6.1: a class with no online ticket is searched again after the retry wait, without any page click',async()=>{
+ const h=await harness({...noTickets,storage:{[KEY]:{retryEvery:3}}});
+ h.choose();await h.$('run').onclick();await h.settle();
+ assert.match(h.$('status').textContent,/online টিকিট নেই/);assert.equal(h.$('phase').textContent,'আবার চেষ্টা');
+ await h.advance(3000);
+ assert.equal(h.messages.filter(m=>m.type==='navigate').length,1,h.$('status').textContent);
+ assert.equal(h.messages.filter(m=>m.type==='assigned').length,1);assert.deepEqual(h.calls,[]);
+});
+test('v0.6.1: hiding the tab during the retry wait pauses (lock released) and showing it resumes with a fresh search',async()=>{
+ const h=await harness({...noTickets,storage:{[KEY]:{retryEvery:5}}});
+ h.choose();await h.$('run').onclick();await h.settle();
+ hide(h);await h.settle();
+ assert.equal(h.$('phase').textContent,'বিরতি');assert.match(h.$('status').textContent,/বিরতিতে/);
+ assert.equal(h.$('status').classList.contains('error'),false);assert.equal(h.session.railRunLock,undefined);
+ assert.equal(h.$('stop').disabled,false);
+ await h.advance(20000);assert.equal(h.messages.filter(m=>m.type==='navigate').length,0);
+ hide(h,'visible');await h.settle();await h.advance(300);
+ const nav=h.messages.filter(m=>m.type==='navigate');assert.equal(nav.length,1,h.$('status').textContent);
+ assert.equal(nav[0].plan.retry.attempt,2);assert.ok(h.session.railRunLock?.navigation);assert.deepEqual(h.calls,[]);
+});
+test('v0.6.1: an attempt that starts while the tab is hidden pauses instead of stopping; Stop ends the pause',async()=>{
+ const h=await harness({...noTickets});
+ h.choose();h.document.visibilityState='hidden';await h.$('run').onclick();await h.settle();
+ assert.equal(h.$('phase').textContent,'বিরতি');assert.equal(h.session.railRunLock,undefined);
+ await h.$('stop').onclick();await h.settle();hide(h,'visible');await h.settle();await h.advance(5000);
+ assert.equal(h.messages.filter(m=>m.type==='navigate').length,0);assert.match(h.$('status').textContent,/Stopped/);
+});
+test('v0.6.1: hiding the tab after a seat click still stops the run with the selected-seat warning',async()=>{
+ let h;h=await harness({afterSeat:({id})=>{if(id==='GA-1')hide(h);}});
+ h.choose();await h.$('run').onclick();await h.settle();await h.advance(1000);
+ assert.equal(h.$('status').classList.contains('error'),true,h.$('status').textContent);assert.match(h.$('status').textContent,/selected থাকতে পারে: GA-1/);
+ assert.ok(!h.calls.includes('continue'));assert.equal(h.messages.filter(m=>m.type==='navigate').length,0);
+});
+test('v0.6.1: without Auto Retry a hidden tab still stops the run',async()=>{
+ const h=await harness({...noTickets,storage:{[KEY]:{autoRetry:false}}});
+ h.choose();h.document.visibilityState='hidden';await h.$('run').onclick();await h.settle();
+ assert.equal(h.$('status').classList.contains('error'),true);assert.match(h.$('status').textContent,/Tab আড়ালে/);
+});
+test('v0.6.1: a login message disappears once the site no longer shows a login form',async()=>{
+ const h=await harness();h.document.body.insertAdjacentHTML('beforeend','<form id="login"><input type="password"></form>');
+ h.mutate();await h.advance(300);assert.match(h.$('status').textContent,/login করুন/);assert.equal(h.$('phase').textContent,'আপনার ধাপ');
+ h.document.getElementById('login').remove();h.mutate();await h.advance(300);
+ assert.doesNotMatch(h.$('status').textContent,/login করুন/);assert.equal(h.$('phase').textContent,'প্রস্তুত');
+});
+const disclaimer='<app-disclaimer-modal><div class="disclaimer-bottom-sheet"><p>I acknowledge that I have fully read, understand and agree to the Terms and Conditions of eticket.railway.gov.bd website.</p><div class="disclaimer-bottom-sheet-action-btn"><button type="button" class="agree-btn">I AGREE</button></div></div></app-disclaimer-modal>';
+test('v0.6.1: the site disclaimer is never accepted unless the user opts in; with the opt-in it is clicked once',async()=>{
+ const h=await harness();h.document.body.insertAdjacentHTML('beforeend',disclaimer);
+ const button=h.document.querySelector('.agree-btn');let agreed=0;button.addEventListener('click',()=>{agreed++;h.document.querySelector('app-disclaimer-modal').remove();});
+ h.document.elementFromPoint=()=>button;
+ h.mutate();await h.advance(300);
+ assert.equal(agreed,0);assert.match(h.$('status').textContent,/I AGREE চাপুন/);
+ assert.equal(h.$('run').disabled,true);assert.equal(h.$('autoAgree').disabled,false); // the opt-in stays reachable
+ h.$('autoAgree').checked=true;h.$('autoAgree').onchange();await h.settle();
+ assert.equal(agreed,1);assert.match(h.$('status').textContent,/I AGREE চাপা হয়েছে/);assert.equal(h.storage[KEY].autoAgree,true);
+ assert.equal(h.$('agreeNote').hidden,false);
+ h.mutate();await h.advance(300);assert.equal(agreed,1);assert.equal(h.$('run').disabled,false);
+});
+test('v0.6.1: the opt-in never clicks an "I agree" outside the site disclaimer',async()=>{
+ const h=await harness({storage:{[KEY]:{autoAgree:true}}});h.document.body.insertAdjacentHTML('beforeend','<div role="dialog"><p>Terms</p><button id="other">I AGREE</button></div>');
+ const button=h.document.getElementById('other');let clicked=0;button.addEventListener('click',()=>clicked++);h.document.elementFromPoint=()=>button;
+ h.mutate();await h.advance(300);assert.equal(clicked,0);assert.match(h.$('status').textContent,/I AGREE চাপুন/);
+});
+test('v0.6.1: the disclaimer opt-in is one setting for both official hosts',async()=>{
+ const a=await harness();a.$('autoAgree').checked=true;a.$('autoAgree').onchange();await a.settle();
+ assert.equal(a.storage.rarRailAgree.on,true);
+ const b=await harness({url:'https://train.shohoz.com/booking/train/search?fromcity=Dhaka&tocity=Santahar&doj=23-Sep-2026&class=SNIGDHA',storage:{rarRailAgree:{on:true}}});
+ assert.equal(b.$('autoAgree').checked,true);assert.match(b.$('agreeNote').textContent,/train\.shohoz\.com/);
+ const c=await harness({storage:{rarRailAgree:{on:false},[KEY]:{autoAgree:true}}});assert.equal(c.$('autoAgree').checked,false); // the latest shared choice wins
+});
+test('v0.6.1: after an extension reload the old copy retires quietly and asks for a tab refresh',async()=>{
+ const h=await harness();h.choose();await h.settle();
+ // What Chrome does to an orphaned content script: no runtime id, and every extension call throws.
+ const chromeObj=h.chrome;delete chromeObj.runtime.id;chromeObj.runtime.sendMessage=()=>{throw new Error('Extension context invalidated.');};
+ chromeObj.storage.local.set=()=>{throw new Error('Extension context invalidated.');};
+ const before=h.messages.length;
+ h.document.querySelector('main').insertAdjacentHTML('beforeend','<p>site update</p>');h.mutate();await h.advance(300);
+ assert.match(h.$('status').textContent,/tab Refresh করুন/);assert.equal(h.$('run').disabled,true);assert.equal(h.$('phase').textContent,'আপনার ধাপ');
+ await h.$('run').onclick();await h.advance(1000);hide(h);await h.settle();
+ assert.equal(h.messages.length,before);assert.deepEqual(h.errors,[]);assert.deepEqual(h.calls,[]);
+});
+test('v0.6.1: the target is the full count in one coach by default; old saved minimums move to it once',async()=>{
+ const fresh=await harness();assert.equal(fresh.$('count').value,'2');assert.equal(fresh.$('minCount').value,'2');
+ const old=await harness({storage:{[KEY]:{count:4,minCount:2}}});await old.settle();
+ assert.equal(old.$('minCount').value,'4');assert.equal(old.storage[KEY].minCount,4);assert.equal(old.storage[KEY].minRule,'full-v061');
+ assert.match(old.$('retryNote').textContent,/4টি সিটই, সবগুলো একই বগিতে/);assert.match(old.$('preflight').textContent,/সব একই বগিতে কাছাকাছি সারিতে \(কমানো হবে না\)/);
+ // A lower minimum chosen after the move stays, and the text says every seat is still in one coach.
+ old.$('minCount').value='3';old.$('minCount').onchange();assert.equal(old.storage[KEY].minCount,3);
+ assert.match(old.$('retryNote').textContent,/কখনো দুই বগিতে ভাগ হয় না/);
+ const again=await harness({storage:{...old.storage}});assert.equal(again.$('minCount').value,'3');
+ // Picking another seat count starts again at its full count.
+ again.$('count').value='3';again.$('count').onchange();assert.equal(again.$('minCount').value,'3');
+ again.$('count').value='2';again.$('count').onchange();again.$('count').value='4';again.$('count').onchange();assert.equal(again.$('minCount').value,'4');
+});
+test('v0.6.1: "সব সিট কাছাকাছি সারিতে" is on by default, travels in the plan and can be turned off',async()=>{
+ const h=await harness({...noTickets});assert.equal(h.$('closeRows').checked,true);assert.match(h.$('retryNote').textContent,/কাছাকাছি সারিতে/);
+ h.choose();await h.$('run').onclick();await h.settle();await h.advance(3000);
+ const nav=h.messages.find(m=>m.type==='navigate');assert.equal(nav.plan.closeRows,true);
+ await h.$('stop').onclick();await h.settle();
+ h.$('closeRows').checked=false;h.$('closeRows').onchange();assert.equal(h.storage[KEY].closeRows,false);assert.doesNotMatch(h.$('retryNote').textContent,/কাছাকাছি/);
 });

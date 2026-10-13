@@ -1,5 +1,36 @@
 # Version history
 
+## 0.6.1 — Live-site fixes: no-ticket refresh, tab pause, icon · 13 October 2026
+
+### Fixed (found by running v0.6.0 on the live site)
+- No-ticket classes no longer stall Auto Retry. The site renders **BOOK NOW** only when online seats exist. v0.6.0 waited 25 s per attempt for that button, and first clicked the train title because a card without buttons looked collapsed, which collapsed an open card. The engine now reads the class box (`div.single-seat-class`: `no-seat-available-wrap`, `.all-seats`, `.online-seats`) and fails at once with retryable `no_group` when there is no online ticket, or when the card shows fewer tickets than the minimum. A requested train missing from a listed result is `not_ready` after 1.5 s (was 25 s). A Book Now that is disabled while the site verifies the browser is still a wait. A class the train does not have is `no_class` and is not retried.
+- Auto Retry pauses instead of stopping when the tab is hidden before any seat click. Nothing is clicked or searched while paused, the run lock is released, and a fresh search starts as soon as the tab is visible again. After a seat click, or with Auto Retry off, a hidden tab still stops the run. The time limit keeps counting while paused.
+- A blocker message (login, disclaimer) is replaced once the site no longer shows it. The site's app moves from login to home without a reload, so v0.6.0 kept "login করুন" on the board after login. Blockers that need the user are now amber **আপনার ধাপ**, not red.
+- Five-digit train numbers (e.g. TOURIST SPECIAL (10002)) are recognised; 3–5 digits are accepted everywhere.
+- The extension has an icon (16/32/48/128 px) in the extensions list and toolbar. `npm run check` verifies every declared icon size.
+
+- A copy of the panel left running in an open tab after the extension is reloaded or updated no longer throws "Extension context invalidated" errors, which appeared on the extensions page. It retires quietly: timers and observers stop, controls are disabled, and the board asks for a tab refresh.
+
+### Changed
+- The default target is the **full seat count, all in one coach** (user decision). Seats were never split across coaches; the old wording "কমপক্ষে 2টি সিট একই বগিতে" read as if they could be. Saved minimums move to the full count once (`minRule: 'full-v061'`). A lower minimum chosen afterwards stays saved. Choosing another seat count starts again at its full count. The board and the plan now say "সব একই বগিতে".
+
+- New setting, on by default: **সব সিট কাছাকাছি সারিতে (একই বা পাশের সারি)**. Every seat of the group must lie within two neighbouring seat rows of the map. Rows are read from the geometry of all seats, booked ones included. Without it, a 4-seat request on the user's live GHA map (free: 1, 2, 3, 21, 22, 23) took GHA-2+3 and GHA-22+23, two pairs about five rows apart. With it, that map gives no 4-seat group, so Auto Retry searches again; with "3 is enough" it takes GHA-1, 2, 3 in one row. Turning it off restores the previous choice, which has no distance limit.
+
+### Added
+- Opt-in, default off: **সাইটের Disclaimer-এ I AGREE নিজে চাপুক**. One setting covers both official hosts (`rarRailAgree`). When enabled by the user, only the site's disclaimer component button (`app-disclaimer-modal` / `.disclaimer-bottom-sheet`) is clicked, only when visible and not covered, at most 3 times per page. Every other protected action still refuses. The option stays usable while the disclaimer blocks the panel.
+- Diagnostics list each class box of the chosen train: state, online/total counts, Book Now present/disabled.
+
+### Validation
+- 171 automated tests (146 earlier + 25 new) on Node 20/22/24. Orphaned-copy check in real Chromium after `chrome.runtime.reload()`: v0.6.0 threw 2 "Extension context invalidated" errors; v0.6.1 threw none and showed the refresh message.
+- Real Chromium on a fictional mock with live-shaped cards, where the first 2 searches show 0 tickets: v0.6.0 took 59.2 s to reach checkout (about 25 s per no-ticket attempt, plus the card collapse). v0.6.1 took 9.2 s. A real tab switch (raw CDP, headed) gave 0 searches while hidden for 8 s, then resumed and reached checkout. The earlier normal/stale/busy scenarios are unchanged (1371 / 2120 / 1459 ms).
+- Live site (eticket.railway.gov.bd, 13 Oct 2026, user's own login), checked without selecting any real seat:
+  - the disclaimer opt-in worked;
+  - a 0-ticket class retried 43 times in 200 s, about 4.7 s per cycle, with no click;
+  - the hidden tab paused for ~2 min with no search, then resumed;
+  - Stop and Esc both worked;
+  - train 10002 is listed.
+- Live seat selection, Continue and checkout were not exercised. They would hold real seats, so they were verified on the mock only.
+
 ## 0.6.0 — Faster, better seats, Auto Retry · 13 October 2026
 
 ### Added
@@ -17,7 +48,7 @@
 - Mutation wakes are spaced at least 25 ms apart. Wait and panel observers watch `<body>`.
 
 ### Fixed
-- M4: the expected Continue navigation no longer records "Tab আড়ালে গেছে" or leaks the run lock. The background records `continue_dispatched` and frees the lock on dispatch, and a late cancel cannot downgrade a handoff.
+- M4: the expected Continue navigation no longer records "Tab আড়ালে গেছে" or leaks the run lock. The background records `continue_dispatched` and frees the lock on dispatch, and a late cancel cannot downgrade a handoff.
 - H1: heartbeats no longer shorten a pending Arm/retry navigation window.
 - L1: the checkout coach label is read from the innermost element.
 - L2: the same tab may replace its own stale lock when no resume is pending.

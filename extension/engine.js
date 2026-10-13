@@ -15,6 +15,9 @@
   const SETTLE_STABLE_MS=240;   // a suspicious map (unknown states or fewer seats than advertised); was 2 x 160 ms
   const SETTLE_MAX_MS=1600;
   const SWITCH_MAX_MS=1500;
+  // The result list renders in one go. Once other trains are listed and the requested one is not, waiting longer
+  // cannot help; a fresh search can (Auto Retry). Short grace only for a list that is still being added.
+  const TRAIN_GRACE_MS=1500;
 
   function create(adapter,driver){
     const attempt=fn=>{try{return fn();}catch{return null;}};
@@ -28,7 +31,7 @@
       await driver.sleep(ms);return 'timeout';
     };
     async function run(plan){
-      const {requested,minimum}=C.seatRange(plan.count,plan.minCount??plan.count,plan.mode);if(!/^\d{3,4}$/.test(String(plan.trainId)))throw new Error('Choose the intended train first.');
+      const {requested,minimum}=C.seatRange(plan.count,plan.minCount??plan.count,plan.mode);if(!/^\d{3,5}$/.test(String(plan.trainId)))throw new Error('Choose the intended train first.');
       T.mark('run_started',{count:requested,minCount:minimum,mode:plan.mode,coach:plan.coach,advance:!!plan.advance,attempt:plan.retry?.attempt||1});
       let clicked=false;
       try{
@@ -48,7 +51,7 @@
           while(driver.now()<end){
             assert();
             const s=hr();let v=null;
-            try{v=fn();}catch(e){last=e.message;}
+            try{v=fn();}catch(e){if(e.code)throw e;last=e.message;} // coded errors are decisions, not 'not ready yet'
             T.pollEval(w,hr()-s);
             if(v){T.readyPolled(w);T.endWait(w,'resolved');return v;}
             T.wake(w,await change(100));
@@ -63,9 +66,29 @@
       const ready=e=>e&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&adapter.visible(e);
       assert();if(adapter.selectedAnywhere().length)throw new Error('সিট আগে থেকেই selected আছে। সেগুলো নিয়ে Continue করুন, অথবা নিজে deselect করে নতুন Run দিন।');
       driver.progress('আপনার নির্দিষ্ট ট্রেন ও class খুঁজছি…','train_search');
-      const t=await wait(()=>adapter.train(plan.trainId),'Train');
-      T.mark('train_found',{trainId:plan.trainId});
-      if(!t.expanded){await driver.click(t.title);T.mark('action_dispatched_at',{action:'expand_train'});await wait(()=>adapter.classSection(plan.trainId,plan.className),'Expanded train');}
+      let listedSince=null;
+      const t=await wait(()=>{
+        const found=attempt(()=>adapter.train(plan.trainId));if(found)return found;
+        const listed=attempt(()=>adapter.trains().length)||0;
+        if(!listed){listedSince=null;return null;}
+        listedSince??=driver.now();
+        if(driver.now()-listedSince>=TRAIN_GRACE_MS)throw fail('not_ready',`ট্রেন ${plan.trainId} এই search-এর তালিকায় নেই (${listed}টি ট্রেন দেখা যাচ্ছে)। কোনো সিট click করা হয়নি।`);
+        return null;
+      },'Train');
+      T.mark('train_found',{trainId:plan.trainId,expanded:t.expanded});
+      /* Decide from the train card before opening anything. The site shows Book Now only when online seats exist,
+         and its count is a fresh server value from this search, so a class that cannot hold the minimum group is
+         answered at once (and Auto Retry searches again) instead of waiting for a button that never comes. */
+      const assess=c=>{
+        if(c.state==='missing')throw fail('no_class',`${t.name}-এ ${plan.className} class নেই। এই ট্রেনে আছে: ${c.classes.join(', ')}।`);
+        const shown=c.online??c.total;
+        if(c.state==='no_button'&&(c.noSeat||shown!==null))throw fail('no_group',`${t.name}-এর ${plan.className}-এ এখন online টিকিট নেই${shown!==null?` (দেখাচ্ছে ${shown})`:''}। কোনো সিট click করা হয়নি।`);
+        if(shown!==null&&shown<minimum)throw fail('no_group',`${t.name}-এর ${plan.className}-এ মাত্র ${shown}টি টিকিট দেখাচ্ছে; একই বগিতে কমপক্ষে ${minimum}টি লাগবে। কোনো সিট click করা হয়নি।`);
+        return c;
+      };
+      if(!t.expanded){await driver.click(t.title);T.mark('action_dispatched_at',{action:'expand_train'});}
+      const cls=assess(await wait(()=>{const c=adapter.classInfo(plan.trainId,plan.className);return c.state==='collapsed'?null:c;},t.expanded?'Train classes':'Expanded train',8000));
+      T.mark('class_checked',{state:cls.state,online:cls.online,total:cls.total,noSeat:cls.noSeat});
       let current=attempt(()=>adapter.coaches(plan.trainId));
       if(current){
         const active=adapter.activeClass(plan.trainId)||driver.openClass?.(plan.trainId);
@@ -75,7 +98,8 @@
           await wait(()=>!attempt(()=>adapter.coaches(plan.trainId)),'Seat map close',8000);current=null;
         }
       }
-      if(!current){const section=await wait(()=>{const s=adapter.classSection(plan.trainId,plan.className);return ready(s.button)?s:null;},'Book Now');await driver.click(section.button);T.mark('action_dispatched_at',{action:'book_now',className:plan.className});}
+      // Book Now can stay disabled while the site finishes its own verification; that is a wait, not a refusal.
+      if(!current){const section=await wait(()=>{const c=assess(adapter.classInfo(plan.trainId,plan.className));return c.button&&ready(c.button)?c:null;},'Book Now');await driver.click(section.button);T.mark('action_dispatched_at',{action:'book_now',className:plan.className});}
       let snapshot=await wait(()=>adapter.seats(plan.trainId),'Seat map');
       T.mark('seat_map_ready',{coach:snapshot.coach.name,seats:snapshot.items.length,unknown:snapshot.unknown});
       if(snapshot.items.some(x=>x.state==='selected'))throw new Error('Existing seat selection detected. Continue manually.');
@@ -90,6 +114,7 @@
         (b.count??Infinity)-(a.count??Infinity));
       if(!choices.length)throw fail('no_group',excludedExtra.length?`সাধারণ বগি নেই। ${excludedExtra.map(o=>o.name).join(', ')} XTR বগি আছে, কিন্তু Auto-তে XTR বন্ধ। চাইলে “Auto-তে XTR বগিও খুঁজুন” চালু করুন। কোনো সিট click করা হয়নি।`:`No eligible coach: একই বগিতে সর্বনিম্ন ${minimum}টি সিট পাওয়া যাচ্ছে না। কোনো সিট click করা হয়নি।`);
       let group=null,fallback=null,lastError='';
+      const seatOpts={maxRows:plan.closeRows===true?2:null}; // user setting: all seats within two neighbouring rows
       const mapStatus=s=>{
         const c=s.counts||{available:s.items.filter(x=>x.state==='available').length,selected:s.items.filter(x=>x.state==='selected').length,blocked:s.items.filter(x=>x.state==='blocked').length,unknown:s.unknown||0};
         if(c.unknown)return `Map-এ ${s.items.length}টি seat পাওয়া গেছে, কিন্তু ${c.unknown}টির state নির্ভরযোগ্যভাবে পড়া যায়নি। কোনো অনুমান করা হয়নি।`;
@@ -135,7 +160,7 @@
       for(const option of choices){
         await openCoach(option);
         try{
-          const candidate=timed('core.chooseSeats',()=>C.chooseSeatRange(snapshot.items,requested,minimum,plan.mode));
+          const candidate=timed('core.chooseSeats',()=>C.chooseSeatRange(snapshot.items,requested,minimum,plan.mode,seatOpts));
           if(candidate.targetCount===requested){group=candidate;break;}
           // On an equal fallback keep the currently open/latest coach. If no full group is
           // found, this avoids switching back solely to re-open an equivalent group.
@@ -145,7 +170,7 @@
       if(!group&&fallback){
         // Remember only coach/count, never reuse seat nodes or old availability across maps.
         await openCoach(fallback.option);
-        try{group=timed('core.chooseSeats',()=>C.chooseSeatRange(snapshot.items,fallback.count,fallback.count,plan.mode));}
+        try{group=timed('core.chooseSeats',()=>C.chooseSeatRange(snapshot.items,fallback.count,fallback.count,plan.mode,seatOpts));}
         catch(e){throw fail('no_group',`${fallback.option.name}-এর আগে দেখা group আর নেই। ${e.message}`);}
       }
       if(!group){

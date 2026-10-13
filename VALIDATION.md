@@ -1,5 +1,44 @@
 # Validation
 
+## v0.6.1 — 13 October 2026
+
+- **Tests:** 171 automated tests pass on Node 20, 22 and 24 (146 earlier + 25 new):
+  - class-card decisions: no online ticket, counter-only count, count below the minimum, online count preferred over
+    the total, enough tickets, Book Now disabled during site verification, train missing from a listed result, absent
+    class, collapsed card, Bangla digits, the `selected-seat-type` marker, five-digit trains;
+  - panel: refresh after a no-ticket attempt, pause and resume on a hidden tab (also when an attempt starts hidden),
+    stop on a hidden tab after a seat click and without Auto Retry, a login message clearing, and the disclaimer opt-in
+    (never clicked when off, clicked once when on, never outside the site's disclaimer, one setting for both hosts),
+    the full-count default and its one-time migration, an orphaned panel copy after an extension reload, and the
+    close-rows rule (on the user's live GHA layout: 2+2 five rows apart refused, 3 in one row taken; engine and panel).
+- **Extension reload with a railway tab open (real Chromium):** v0.6.0's old copy threw 2 "Extension context
+  invalidated" errors when used; v0.6.1's threw none and asked for a tab refresh.
+- **Source check:** `npm run check` also requires 16/32/48/128 px PNG icons of the declared sizes.
+- **Real Chromium, fictional mock with live-shaped train cards** (class boxes as read from the site's public template on
+  13 Oct 2026; host-mapped, no live requests). The first two searches show 0 online tickets; the third has seats.
+
+  | Build | Run to checkout | No-ticket attempt |
+  |---|---|---|
+  | v0.6.0 | 59.2 s | ~25 s wait for a Book Now that never appears; the train title click collapsed the card |
+  | v0.6.1 | 9.2 s | decided at once, then a fresh search after the 3 s gap |
+
+  - A real tab switch (raw CDP, headed Chromium under Xvfb) paused Auto Retry: 0 searches during 8 s hidden, then the
+    run resumed and reached checkout.
+  - The earlier scenarios are unchanged: normal 1371 ms, stale counts 2120 ms, 60 fps page 1459 ms.
+- **Live site** (eticket.railway.gov.bd, 13 Oct 2026, Dhaka → Cox's Bazar, 23 Oct, SNIGDHA; the user's own login; Chrome
+  on Windows). Checked without selecting any real seat:
+  - The disclaimer blocker showed amber "আপনার ধাপ". With the opt-in enabled, I AGREE was clicked and the board moved
+    to "প্রস্তুত".
+  - Train cards match the adapter's reading: `single-seat-class`, `no-seat-available-wrap`, `.all-seats`, and Book Now
+    only when tickets exist.
+  - 814 SNIGDHA (0 online): 43 attempts in 200 s, about 4.7 s per cycle (site load and results plus the 3 s gap). Each
+    attempt reported "online টিকিট নেই (দেখাচ্ছে 0)". No click.
+  - Hidden tab: "বিরতি" for about 2 min with no search; the run resumed when the tab was shown again.
+  - The mini-bar Stop and Esc both stopped the run.
+  - TOURIST SPECIAL (10002) is listed in the panel.
+- **Not established:** live seat selection, Continue and checkout. These were deliberately not run because they hold
+  real seats; they are covered by the mock. Eid load and ticket issuance are also not established.
+
 ## v0.6.0 — 13 October 2026
 
 - **Tests:** 146 automated tests pass on Node 20, 22 and 24 (129 earlier + 17 new). The new tests cover:

@@ -12,7 +12,7 @@ async function harness(options={}){
   Object.defineProperty(document,'visibilityState',{value:'visible',writable:true});
   const location=f.location;location.assign=value=>messages.push({type:'assigned',target:value});location.reload=()=>messages.push({type:'reload'});
   class Clock extends Date{static now(){return now;}}
-  const chrome={storage:{local:{get:async k=>({[k]:storage[k]}),set:async x=>Object.assign(storage,x),remove:async k=>{delete storage[k];}}},runtime:{
+  const chrome={storage:{local:{get:async k=>({[k]:storage[k]}),set:async x=>Object.assign(storage,x),remove:async k=>{delete storage[k];}}},runtime:{id:'test-extension',
     onMessage:{addListener:()=>{}},sendMessage:async message=>{messages.push(message);if(message.type==='claim_navigation')return options.claim||{ok:false};if(message.type==='acquire'&&options.deferAcquire)return new Promise(r=>{acquire=r;});return {ok:true};}
   }};
   const context=vm.createContext({document,location,chrome,RRCore:C,RRAdapter:{...A,create:()=>f.adapter},RREngine:E,console:{warn:(...s)=>errors.push(s.join(' '))},Date:Clock,URL,Blob,crypto:{randomUUID:()=>`token-${++serial}`},HTMLSelectElement:window.HTMLSelectElement,Event:window.Event,performance:{now:()=>now},
@@ -29,7 +29,7 @@ test('the complete panel boots with automatic journey and train options, without
 test('compact panel exposes phase, sticky actions and explicit XTR scope at normal zoom',async()=>{
  const h=await harness(),html=h.document.querySelector('rar-rail-assist').shadowRoot.innerHTML;
  assert.ok(h.$('phase'));assert.ok(h.$('includeExtra'));assert.equal(h.$('includeExtra').checked,false);
- assert.match(html,/Smart family booking · 0\.6\.0/);assert.match(html,/actionbar/);assert.match(html,/position:sticky/);assert.match(html,/max-height:calc\(100dvh - 20px\)/);
+ assert.ok(html.includes(`Smart family booking · ${require('../extension/manifest.json').version}`));assert.match(html,/actionbar/);assert.match(html,/position:sticky/);assert.match(html,/max-height:calc\(100dvh - 20px\)/);
  assert.equal(h.$('miniAction').textContent,'Run');assert.equal(h.$('miniAction').disabled,false);
  // Signal-lamp tones are static colours; no animation loop is added to the page.
  assert.match(html,/data-tone="go"\] \.lamp/);assert.match(html,/data-tone="stop"\] \.lamp/);assert.doesNotMatch(html,/@keyframes/);

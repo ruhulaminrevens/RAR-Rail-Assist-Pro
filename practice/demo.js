@@ -6,7 +6,7 @@ fakeURL.reload=()=>window.location.reload();
 window.RRPractice={location:fakeURL};
 const memory={},listeners=[];
 const storage={get:async k=>structuredClone({[k]:memory[k]}),set:async v=>Object.assign(memory,structuredClone(v)),remove:async k=>{delete memory[k];}};
-window.chrome={storage:{local:storage,session:storage},runtime:{onMessage:{addListener:fn=>listeners.push(fn)},
+window.chrome={storage:{local:storage,session:storage},runtime:{id:'rar-practice',onMessage:{addListener:fn=>listeners.push(fn)},
  sendMessage:m=>new Promise(resolve=>{let handled=false;for(const f of listeners){if(f(m,{url:fakeURL.href,tab:{id:1},documentId:'practice'},resolve)===true)handled=true;}if(!handled)resolve({ok:false});})},
  action:{onClicked:{addListener(){}}},tabs:{onRemoved:{addListener(){}},sendMessage:async()=>{}}};
 const $=s=>document.querySelector(s),chosen=new Set();

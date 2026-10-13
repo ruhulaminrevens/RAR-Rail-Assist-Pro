@@ -5,6 +5,8 @@
 - Read the rendered pages of `https://eticket.railway.gov.bd/*` and `https://train.shohoz.com/*` (top frame only).
 - Click the site's own visible controls for: expanding a train, **Book Now**, choosing a coach, selecting seats, and
   **Continue Purchase**. It clicks only after the checks described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- Only if the user turns on the opt-in **সাইটের Disclaimer-এ I AGREE নিজে চাপুক** (default off): click the **I AGREE**
+  button of the site's home-page Disclaimer for that user. Turning it on is the user's own acceptance of the site's terms.
 - Store panel preferences in `chrome.storage.local` and run, timing and handoff state in `chrome.storage.session`.
 
 ## What it must never do
@@ -12,7 +14,7 @@
 - Bypass, solve or automate CAPTCHA, Turnstile, queues, waiting rooms, verification, login or OTP.
 - Use hidden, private or undocumented booking APIs, or make any network request of its own.
 - Collect, store or transmit passwords, OTPs, passenger details, contact details or payment information.
-- Accept site notices or extra-charge dialogs on the user's behalf, or submit payment.
+- Accept any other notice, terms box or extra-charge dialog on the user's behalf, or submit payment.
 - Run parallel bookings across tabs or accounts.
 
 Manifest permissions are limited to `storage`, plus the two exact HTTPS host matches. `scripts/check.cjs` fails the build

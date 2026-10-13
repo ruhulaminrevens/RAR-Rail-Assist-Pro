@@ -3,7 +3,10 @@
   'use strict';
   const norm=v=>String(v??'').replace(/\s+/g,' ').trim();
   const seatLabel=v=>/^[A-Z\u0980-\u09ff][A-Z\u0980-\u09ff\d_ ]{0,13}-[0-9\u09e6-\u09ef]{1,3}$/i.test(norm(v));
-  const trainNumber=v=>norm(v).match(/\((\d{3,4})\)\s*$/)?.[1]||'';
+  // 3-5 digits: special trains are listed with five-digit numbers, e.g. TOURIST SPECIAL (10002).
+  const trainNumber=v=>norm(v).match(/\((\d{3,5})\)\s*$/)?.[1]||'';
+  const asciiDigits=v=>String(v??'').replace(/[\u09e6-\u09ef]/g,d=>String(d.charCodeAt(0)-0x09e6));
+  const firstNumber=v=>{const m=asciiDigits(norm(v)).match(/\d+/);return m?Number(m[0]):null;};
   function coachName(v){return norm(v).replace(/\s*-\s*\d+\s*Seat\(s\)\s*$/i,'').trim();}
   function coachCount(v){const m=norm(v).match(/-\s*(\d+)\s*Seat\(s\)\s*$/i);return m?Number(m[1]):null;}
   function dateISO(v){
@@ -69,20 +72,45 @@
         const names=allWhere('h2',isTrainHeading,p);
         if(names.length>1)break;
         card=p;
-        if(anyWhere('.seat-class-name',()=>true,p)&&anyWhere('button.book-now-btn',()=>true,p)){expanded=true;break;}
+        // Expanded = its class boxes are visible. A class with no online ticket has no Book Now button, so buttons
+        // cannot be required here (that made an open card look collapsed, and the title click then closed it).
+        if(anyWhere('.seat-class-name',()=>true,p)){expanded=true;break;}
       }
       return {id:trainNumber(text(title)),name:text(title),title,card,expanded};
     }
     function trains(){return allWhere('h2',isTrainHeading).map(trainCard);}
     // Build the card only for headings of the requested train; the per-heading walk is identical.
     function train(id){const want=String(id);return one(allWhere('h2',e=>trainNumber(text(e))===want).map(trainCard),'Train');}
-    function classSection(id,name){
-      const t=train(id);const label=one(all('span.seat-class-name',t.card).filter(e=>text(e)===name),'Train class');
-      for(let p=label.parentElement,i=0;p&&i<6&&t.card.contains(p);p=p.parentElement,i++){
-        const buttons=all('button.book-now-btn',p);
-        if(buttons.length===1&&all('.seat-class-name',p).length===1)return {train:t,label,root:p,button:buttons[0]};
+    // A class's own box: the largest ancestor (inside the train card) that holds exactly this one class name.
+    // On the official site that is div.single-seat-class; its Book Now button exists only when online seats exist.
+    function classBox(label,card){
+      let box=label.parentElement;
+      for(let p=label.parentElement;p&&p!==card&&card.contains(p);p=p.parentElement){
+        if(all('.seat-class-name',p).length!==1)break;
+        box=p;if(p.classList?.contains('single-seat-class'))break;
       }
-      throw new Error('The class booking button is not uniquely identified.');
+      return box;
+    }
+    /* What the train card says about one class, without clicking anything:
+       state 'collapsed' (no class visible yet), 'missing' (train has no such class), 'bookable' (Book Now shown),
+       'no_button' (no Book Now: the site shows it only when online seats exist). Counts are hints from the card:
+       `online` from .online-seats, `total` (counter + online) from .all-seats; null when not shown. */
+    function classInfo(id,name){
+      const t=train(id),labels=all('span.seat-class-name',t.card);
+      if(!labels.length)return {train:t,state:'collapsed'};
+      const mine=labels.filter(e=>text(e)===name);
+      if(!mine.length)return {train:t,state:'missing',classes:labels.map(text)};
+      const label=one(mine,'Train class'),box=classBox(label,t.card),buttons=all('button.book-now-btn',box);
+      if(buttons.length>1)throw new Error('The class booking button is not uniquely identified.');
+      const count=sel=>{const e=all(sel,box)[0];return e?firstNumber(text(e)):null;};
+      return {train:t,label,root:box,button:buttons[0]||null,state:buttons.length?'bookable':'no_button',
+        noSeat:!!box.classList?.contains('no-seat-available-wrap'),online:count('.online-seats'),total:count('.all-seats')};
+    }
+    function classSection(id,name){
+      const c=classInfo(id,name);
+      if(c.state==='collapsed'||c.state==='missing')throw new Error(c.state==='missing'?'Train class not found on this train.':'Train classes are not visible yet.');
+      if(!c.button)throw new Error('The class booking button is not uniquely identified.');
+      return {train:c.train,label:c.label,root:c.root,button:c.button};
     }
     function coaches(id){
       const t=train(id),s=one(all('select#select-bogie',t.card),'Coach selector');
@@ -136,7 +164,8 @@
     function activeClass(id){
       const t=train(id),active=[];
       for(const label of all('span.seat-class-name',t.card)){try{const c=classSection(id,text(label));
-        if([c.root,c.button].some(e=>/\b(active|selected|chosen)\b/i.test(String(e.className).replace(/[-_]/g,' '))||e.getAttribute('aria-expanded')==='true'))active.push(text(label));
+        // The official site marks the searched class with 'selected-seat-type' and the class whose map is open with 'selected'.
+        if([c.root,c.button].some(e=>/\b(active|selected|chosen)\b/i.test(String(e.className).replace(/\bselected-seat-type\b/g,'').replace(/[-_]/g,' '))||e.getAttribute('aria-expanded')==='true'))active.push(text(label));
       }catch{}}
       return active.length===1?active[0]:null;
     }
@@ -209,9 +238,11 @@
       return null;
     }
     function diagnostics(id){
-      const result={application:'RAR Rail Assist',adapter:'smart-family-0.6',path:new URL(loc.href).pathname,journey:journey()?.trip||null,trains:trains().map(t=>({id:t.id,name:t.name,expanded:t.expanded})),blocker:blocker()?.kind||null};
+      const result={application:'RAR Rail Assist',adapter:'smart-family-0.6.1',path:new URL(loc.href).pathname,journey:journey()?.trip||null,trains:trains().map(t=>({id:t.id,name:t.name,expanded:t.expanded})),blocker:blocker()?.kind||null};
       result.pageType=result.blocker||(/search$/.test(result.path)?'search':'other');
       if(id&&!['handoff','booking_error'].includes(result.blocker)){try{const s=seats(id);result.coach=s.coach;result.options=s.options;result.palette=legend(train(id).card);result.seats=s.items.map(x=>({id:x.id,state:x.state,evidence:x.evidence,tag:x.node.tagName,classes:[...x.node.classList],background:color(css(x.node).backgroundColor),x:x.x,y:x.y,w:x.w,h:x.h}));}catch(e){result.seatError=e.message;}}
+      if(id){try{const t=train(id);result.classes=all('span.seat-class-name',t.card).map(l=>{const c=classInfo(id,text(l));
+        return {name:text(l),state:c.state,online:c.online,total:c.total,noSeat:c.noSeat,buttonDisabled:c.button?!!c.button.disabled:null,boxClasses:String(c.root?.className||'').slice(0,120)};});result.trainExpanded=t.expanded;}catch(e){result.classError=e.message;}}
       result.hasSeatMap=Array.isArray(result.seats)&&result.seats.length>0;
       // Where the site renders things decides which DOM changes wake the readiness checks.
       const main=doc.querySelector('main');
@@ -221,8 +252,8 @@
       if(!result.hasSeatMap&&!result.checkout)result.captureNote='Seat map নেই। Book Now-এর পরে seat grid দৃশ্যমান অবস্থায় diagnostics নিন।';
       return result;
     }
-    return {journey,trains,train,classSection,coaches,seats,checkoutSummary,continueButton,blocker,diagnostics,selectedAnywhere,activeClass,closeButton,visible,rect,text,all};
+    return {journey,trains,train,classInfo,classSection,coaches,seats,checkoutSummary,continueButton,blocker,diagnostics,selectedAnywhere,activeClass,closeButton,visible,rect,text,all};
   }
-  const api={create,norm,seatLabel,trainNumber,coachName,coachCount,dateISO,dateDisplay,classState,sameTrip,safeSearchURL};
+  const api={create,norm,asciiDigits,firstNumber,seatLabel,trainNumber,coachName,coachCount,dateISO,dateDisplay,classState,sameTrip,safeSearchURL};
   root.RRAdapter=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
