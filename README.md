@@ -119,7 +119,7 @@ node scripts/benchmark.cjs              # synthetic DOM-read call counts (not li
 python3 scripts/package_extension.py    # dist/RAR-Rail-Assist-Pro-v<version>-extension.zip + SHA256SUMS.txt
 ```
 
-Windows-এ `python3`-এর জায়গায় `python` লিখুন। Release কীভাবে বের হয় (version bump → tag → GitHub Actions নিজে Release বানিয়ে ZIP attach করে): [docs/RELEASING.md](docs/RELEASING.md)।
+Windows-এ `python3`-এর জায়গায় `python` লিখুন। Release কীভাবে বের হয় (manifest-এ নতুন version → `main`-এ push → GitHub Actions নিজেই tag আর Release বানিয়ে ZIP attach করে): [docs/RELEASING.md](docs/RELEASING.md)।
 
 ## 🧭 Roadmap
 

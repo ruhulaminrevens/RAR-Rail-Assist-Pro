@@ -1,56 +1,86 @@
 name: Release
 
+# Publishes the installable extension ZIP as a GitHub Release.
+# - Push to main: if the manifest version has no release yet, create tag vX.Y.Z at this commit and publish it.
+#   Pushes that keep the same version do nothing here.
+# - Push of a tag vX.Y.Z, or manual run: (re)publish that version's assets.
+
 on:
   push:
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Existing tag to (re)publish, e.g. v0.5.2'
-        required: true
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Decide whether to publish
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./extension/manifest.json').version")
+          TAG="v${VERSION}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "${TAG}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match manifest version ${TAG}"; exit 1
+          fi
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            if [ "${GITHUB_REF_TYPE}" = "branch" ] && [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+              echo "Release ${TAG} already exists; nothing to publish for this push."
+              echo "publish=false" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "mode=update" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=create" >> "$GITHUB_OUTPUT"
+          fi
+          if [ ! -f "docs/release-notes/${TAG}.md" ]; then
+            echo "::error::New version ${TAG} needs docs/release-notes/${TAG}.md"; exit 1
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-node@v4
+        if: steps.plan.outputs.publish == 'true'
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: node --test --test-reporter=spec
-      - run: npm run check
-
-      - name: Tag must match the manifest version
+      - name: Tests and source check
+        if: steps.plan.outputs.publish == 'true'
         run: |
-          VERSION=$(node -p "require('./extension/manifest.json').version")
-          if [ "v${VERSION}" != "${TAG}" ]; then
-            echo "::error::Tag ${TAG} does not match manifest version v${VERSION}"; exit 1
-          fi
+          npm ci
+          node --test --test-reporter=spec
+          npm run check
 
       - name: Build extension ZIP
+        if: steps.plan.outputs.publish == 'true'
         run: |
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           python3 scripts/package_extension.py
 
       - name: Publish GitHub Release
+        if: steps.plan.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          MODE: ${{ steps.plan.outputs.mode }}
         run: |
           NOTES="docs/release-notes/${TAG}.md"
-          [ -f "$NOTES" ] || { echo "::error::Missing $NOTES"; exit 1; }
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.zip dist/SHA256SUMS.txt --clobber
-            gh release edit "$TAG" --notes-file "$NOTES"
+          if [ "${MODE}" = "update" ]; then
+            gh release upload "${TAG}" dist/*.zip dist/SHA256SUMS.txt --clobber
+            gh release edit "${TAG}" --notes-file "${NOTES}"
           else
-            gh release create "$TAG" dist/*.zip dist/SHA256SUMS.txt \
-              --title "RAR Rail Assist ${TAG}" --notes-file "$NOTES" --latest
+            gh release create "${TAG}" dist/*.zip dist/SHA256SUMS.txt \
+              --target "${GITHUB_SHA}" --title "RAR Rail Assist ${TAG}" \
+              --notes-file "${NOTES}" --latest
           fi
+          echo "Direct link: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/RAR-Rail-Assist-Pro-extension.zip"

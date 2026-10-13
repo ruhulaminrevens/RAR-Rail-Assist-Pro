@@ -4,7 +4,7 @@
 
 - v0.5.2 imported unchanged: every v0.5.2 file in `extension/`, `tests/`, `scripts/` and `practice/` is byte-identical to the v0.5.2 release (`scripts/` only gains `package_extension.py`).
 - Added the repository README, install guide, architecture, known issues (from the v0.5.2 audit V2), security policy and release notes.
-- Added CI (tests on Node 20/22/24, source check, benchmark) and a tag-driven Release workflow that publishes the installable extension ZIP with SHA-256 sums.
+- Added CI (tests on Node 20/22/24, source check, benchmark) and a Release workflow that publishes the installable extension ZIP with SHA-256 sums whenever a new manifest version reaches `main` (or a `vX.Y.Z` tag is pushed).
 - Added `scripts/package_extension.py`, a reproducible extension ZIP with `manifest.json` at the root.
 - No extension behaviour changed; the known issues M4 and H1 remain until v0.5.3.
 

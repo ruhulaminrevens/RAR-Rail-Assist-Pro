@@ -1,6 +1,6 @@
 # Releasing
 
-Releases are built by GitHub Actions from a version tag. Nobody uploads a ZIP by hand.
+Releases are built by GitHub Actions. Pushing a new manifest version to `main` is enough; nobody uploads a ZIP by hand.
 
 ## Checklist
 
@@ -13,20 +13,22 @@ Releases are built by GitHub Actions from a version tag. Nobody uploads a ZIP by
    npm ci && npm test && npm run check
    python3 scripts/package_extension.py   # optional local build into dist/
    ```
-5. For a change that touches the Run, Continue or checkout path, run a browser check before tagging. The v0.5.2 audit
+5. For a change that touches the Run, Continue or checkout path, run a browser check before releasing. The v0.5.2 audit
    evidence pack has a Continue race harness for this.
-6. Commit, then tag and push:
+6. Commit and push to `main`:
    ```bash
-   git tag -a vX.Y.Z -m "RAR Rail Assist vX.Y.Z"
-   git push origin main vX.Y.Z
+   git push origin main
    ```
+   Pushing a tag `vX.Y.Z` yourself also works, and **Actions → Release → Run workflow** re-publishes the current
+   version's assets.
 7. The **Release** workflow then:
+   - checks whether a release already exists for `v` + the manifest version. If it does, a branch push publishes nothing;
+   - fails if the new version has no `docs/release-notes/vX.Y.Z.md`, or if a pushed tag does not match the manifest;
    - runs the tests and the source check;
-   - fails if the tag is not `v` + the manifest version;
    - builds `RAR-Rail-Assist-Pro-vX.Y.Z-extension.zip`, the stable-named `RAR-Rail-Assist-Pro-extension.zip` and
      `SHA256SUMS.txt`;
-   - creates the GitHub Release with `docs/release-notes/vX.Y.Z.md` as its notes, or updates the assets if the release
-     already exists.
+   - creates tag `vX.Y.Z` at that commit and the GitHub Release with `docs/release-notes/vX.Y.Z.md` as its notes, or
+     updates the assets when the run comes from a tag push or a manual run.
 8. Open the release page and confirm the three assets. Then check the stable link:
    `https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/latest/download/RAR-Rail-Assist-Pro-extension.zip`
 
