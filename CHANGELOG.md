@@ -1,5 +1,18 @@
 # Version history
 
+## 0.7.2 — Fix: Book Now inside a train card that is still shut · 13 October 2026
+
+### Fixed
+- **N10:** v0.7.1 still stopped with "Railway control-টি অন্য site element দিয়ে ঢাকা বা inactive" on the live site. The user's timing export (v0.7.1, Dhaka → Santahar, 23 Oct, 771 SNIGDHA) shows why: the train list appeared after 6680 ms, `train_found` reported `expanded: true`, `class_checked` was `bookable` (6 tickets), Book Now was already enabled, and the run ended 16 ms later at the click check.
+  - The site's own code renders every card body as `div.trip-collapsible` with `height: 0; overflow: hidden; transition: height .2s`. It opens it (class `trip-collapsed`, 267 px; `trip-collapsed-height-auto` once a seat map is loaded) only when `isTripShouldExpand` becomes true. That happens either by `toggleTrip()` on a click of `.trip-name`, or by the site itself shortly after the results load.
+  - While the body is shut, its class boxes and Book Now exist and have layout boxes, so the adapter counted the card as open and the engine clicked a Book Now that could not be seen.
+  - Now a class label is visible only if no overflow-hidden ancestor inside the card clips it away (`clipped()` in the adapter), so a shut card is `collapsed` and the engine opens it with the title first. The site only ever sets `isTripShouldExpand` to true itself, so its own opening never closes a card that the engine opened.
+- **Opening animation:** a control covered at the click check is re-centred and checked again every 100 ms for up to 1.5 s, which covers the 0.2 s opening. It is never clicked through. If it is still covered, the message names the covering element, e.g. "(উপরে: div.cdk-overlay-backdrop)".
+
+### Validation
+- 195 automated tests: a shut card body (height 0, overflow hidden) with class boxes is `collapsed` and becomes `bookable` when opened; the engine opens a shut card first, then books; an overlay is named in the message after the 1.5 s wait. Both new adapter/engine tests fail on v0.7.1.
+- Real Chromium, live-shaped mock that copies the site's card CSS and logic (`LIVE_CARD`): cards shut at render, Book Now enabled after 600 ms, the site opening every card itself at 2.5 s. v0.7.1 stopped with the live message; v0.7.2 reached checkout in 2805 ms. Cards that stay shut until clicked: v0.7.1 stopped; v0.7.2 reached checkout in 2889 ms, and in 9403 ms after two empty searches. With the fixed header as well: 2832 ms. Unchanged: normal 1391 ms, stale counts 2167 ms, busy page 1436 ms.
+
 ## 0.7.1 — Fix: controls under the site's fixed header · 13 October 2026
 
 ### Fixed

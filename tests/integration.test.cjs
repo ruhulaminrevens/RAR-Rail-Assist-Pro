@@ -375,8 +375,8 @@ test('v0.7.1 live: a control under the site\'s fixed header is centred and click
  const blocked=await harness({viewport:{w:1280,h:800}});blocked.choose();
  const overlay=blocked.document.createElement('div');overlay.className='cdk-overlay-backdrop';blocked.document.body.append(overlay);
  blocked.document.elementFromPoint=()=>overlay; // a modal covers the middle of the page too
- await blocked.$('run').onclick();await blocked.settle();
- assert.match(blocked.$('status').textContent,/অন্য site element দিয়ে ঢাকা/);assert.deepEqual(blocked.calls,[]);
+ await blocked.$('run').onclick();for(let i=0;i<20;i++)await blocked.advance(100); // it waits up to 1.5 s, never clicks through
+ assert.match(blocked.$('status').textContent,/অন্য site element দিয়ে ঢাকা বা inactive \(উপরে: div\.cdk-overlay-backdrop\)/);assert.deepEqual(blocked.calls,[]);
 });
 test('v0.7.0: shortcuts run, stop and toggle exactly like the panel buttons',async()=>{
  const h=await harness({...noTickets});h.choose();

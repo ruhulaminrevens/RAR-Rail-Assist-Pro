@@ -52,6 +52,13 @@
     // all(s).filter(p): both checks are pure, so their order cannot change which elements match.
     const allWhere=(s,p,r=doc)=>{const out=[];for(const e of r.querySelectorAll(s))if(p(e)&&visible(e))out.push(e);return out;};
     const anyWhere=(s,p,r=doc)=>{for(const e of r.querySelectorAll(s))if(p(e)&&visible(e))return true;return false;};
+    // The official site's train card body is a div with height 0 and overflow hidden until it opens (it then grows to
+    // 267 px over 0.2 s). Its class boxes already exist and have layout boxes, but none of it can be seen or clicked.
+    const clipped=(e,stop)=>{const r=rect(e);if(!r.width||!r.height)return true;
+      for(let p=e.parentElement,i=0;p&&p!==stop&&i<10;p=p.parentElement,i++){const s=css(p);
+        if(/hidden|clip/.test(`${s.overflowX||''} ${s.overflowY||''} ${s.overflow||''}`)){const b=rect(p);
+          if(Math.min(r.x+r.width,b.x+b.width)-Math.max(r.x,b.x)<=0||Math.min(r.y+r.height,b.y+b.height)-Math.max(r.y,b.y)<=0)return true;}}
+      return false;};
     const isTrainHeading=e=>!!trainNumber(text(e));
     const one=(xs,label)=>{if(xs.length!==1)throw new Error(`${label}: ${xs.length} matches. Read page again.`);return xs[0];};
     const optionList=e=>[...e.querySelectorAll('option')];
@@ -74,7 +81,7 @@
         card=p;
         // Expanded = its class boxes are visible. A class with no online ticket has no Book Now button, so buttons
         // cannot be required here (that made an open card look collapsed, and the title click then closed it).
-        if(anyWhere('.seat-class-name',()=>true,p)){expanded=true;break;}
+        if(anyWhere('.seat-class-name',e=>!clipped(e,p),p)){expanded=true;break;}
       }
       return {id:trainNumber(text(title)),name:text(title),title,card,expanded};
     }
@@ -96,7 +103,7 @@
        'no_button' (no Book Now: the site shows it only when online seats exist). Counts are hints from the card:
        `online` from .online-seats, `total` (counter + online) from .all-seats; null when not shown. */
     function classInfo(id,name){
-      const t=train(id),labels=all('span.seat-class-name',t.card);
+      const t=train(id),labels=all('span.seat-class-name',t.card).filter(e=>!clipped(e,t.card));
       if(!labels.length)return {train:t,state:'collapsed'};
       const mine=labels.filter(e=>text(e)===name);
       if(!mine.length)return {train:t,state:'missing',classes:labels.map(text)};

@@ -18,8 +18,8 @@
 | কী | Link |
 |---|---|
 | **সর্বশেষ extension (সরাসরি download)** | [**RAR-Rail-Assist-Pro-extension.zip**](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/latest/download/RAR-Rail-Assist-Pro-extension.zip) |
-| নির্দিষ্টভাবে v0.7.1 | [RAR-Rail-Assist-Pro-v0.7.1-extension.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.7.1/RAR-Rail-Assist-Pro-v0.7.1-extension.zip) |
-| আগের version (rollback) | [v0.7.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.0) · [v0.6.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.1) · [v0.6.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.0) · [v0.5.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.5.2) |
+| নির্দিষ্টভাবে v0.7.2 | [RAR-Rail-Assist-Pro-v0.7.2-extension.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.7.2/RAR-Rail-Assist-Pro-v0.7.2-extension.zip) |
+| আগের version (rollback) | [v0.7.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.1) · [v0.7.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.0) · [v0.6.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.1) · [v0.6.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.0) · [v0.5.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.5.2) |
 | সব release, release notes ও SHA-256 | [Releases page](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases) |
 | পুরো source code (ZIP) | [main branch ZIP](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/archive/refs/heads/main.zip). এখানে extension থাকে `extension/` folder-এ। |
 
@@ -34,7 +34,7 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 3. Chrome-এ `chrome://extensions`, অথবা Edge-এ `edge://extensions` খুলুন।
 4. **Developer mode** চালু করুন। পুরোনো RAR Rail Assist থাকলে আগে **Remove** করুন।
 5. **Load unpacked** চাপুন এবং extract করা folder-টা বেছে নিন, যেটার ভেতরে `manifest.json` আছে।
-6. Railway-র tab Refresh করুন। Panel-এ **Smart family booking · 0.7.1** আর extension তালিকায় সবুজ train icon দেখলে install ঠিক হয়েছে।
+6. Railway-র tab Refresh করুন। Panel-এ **Smart family booking · 0.7.2** আর extension তালিকায় সবুজ train icon দেখলে install ঠিক হয়েছে।
 
 **আগের version থেকে update:** নতুন ZIP-এর সব file আগের extension folder-এ বসিয়ে দিন (replace)। তারপর `chrome://extensions`-এ RAR Rail Assist-এর **↻ Reload** চাপুন, আর Railway tab Refresh করুন। এভাবে আপনার saved পছন্দগুলো থেকে যায়।
 
@@ -43,6 +43,9 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 > Chrome Web Store-এর বাইরের extension Chrome সরাসরি `.crx` হিসেবে install করতে দেয় না, তাই এখানে "Load unpacked" পদ্ধতি। Developer mode-এর সতর্কবার্তা দেখালে সেটা স্বাভাবিক, উপেক্ষা করতে পারেন।
 
 ## ✨ কী কী করে
+
+**v0.7.2 (জরুরি fix, আসল সাইটে ধরা পড়া)**
+- সাইট ট্রেনের card প্রথমে বন্ধ (উচ্চতা 0) রাখে, পরে নিজে খোলে; ভেতরের BOOK NOW আগেই তৈরি থাকে। v0.7.1 পর্যন্ত extension বন্ধ card-কে খোলা ভেবে লুকানো BOOK NOW-এ click করতে গিয়ে থেমে যেত। এখন আগে card খোলে, খোলার animation শেষ হলে click করে। User-এর Save timing file দিয়ে কারণ নিশ্চিত করা।
 
 **v0.7.1 (জরুরি fix, আসল সাইটে ধরা পড়া)**
 - সাইটের উপরের স্থির header-এর নিচে BOOK NOW বা কোনো সিট ঢাকা পড়লে v0.7.0 "অন্য site element দিয়ে ঢাকা" বলে থেমে যেত। এখন বোতামটা পর্দার মাঝখানে এনে আবার যাচাই করে click করে। সত্যিকারের notice বা modal ঢেকে রাখলে আগের মতোই থামে।
@@ -107,11 +110,11 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 
 ## ⚠️ Known issues
 
-আসল সাইটে পাওয়া সমস্যাগুলো ঠিক হয়েছে: N1–N7 v0.6.1-এ, N8 (login থাকলেও checklist-এ "Login নিশ্চিত করা যায়নি") v0.7.0-এ, আর N9 (স্থির header-এর নিচে ঢাকা BOOK NOW-এ থেমে যাওয়া) v0.7.1-এ। v0.5.2-এর M4, H1, L1, L2, L3 ঠিক হয়েছিল v0.6.0-এ, আর I1 v0.7.0-এ। বাকি শুধু পর্যবেক্ষণের বিষয়: live site-এ seat map কোথায় render হয় (M3, diagnostics-এ দেখা যায়)। আসল সাইটে সিট select থেকে checkout পর্যন্ত সময় এখনো মাপা হয়নি। পুরো তালিকা আর প্রমাণ: **[docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)**।
+আসল সাইটে পাওয়া সমস্যাগুলো ঠিক হয়েছে: N1–N7 v0.6.1-এ, N8 (login থাকলেও checklist-এ "Login নিশ্চিত করা যায়নি") v0.7.0-এ, N9 (স্থির header-এর নিচে ঢাকা BOOK NOW) v0.7.1-এ, আর N10 (বন্ধ card-এর ভেতরের BOOK NOW) v0.7.2-এ। v0.5.2-এর M4, H1, L1, L2, L3 ঠিক হয়েছিল v0.6.0-এ, আর I1 v0.7.0-এ। বাকি শুধু পর্যবেক্ষণের বিষয়: live site-এ seat map কোথায় render হয় (M3, diagnostics-এ দেখা যায়)। আসল সাইটে সিট select থেকে checkout পর্যন্ত সময় এখনো মাপা হয়নি। পুরো তালিকা আর প্রমাণ: **[docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)**।
 
 ## ✅ Validation status
 
-- **193টি automated test pass** করে Node 20, 22 আর 24-এ (LinkeDOM synthetic DOM)। এর মধ্যে আছে backup পছন্দ, বগির অগ্রাধিকার, সাইটের ঘড়ির হিসাব, shortcut, card দেখে "টিকিট নেই" বোঝা, tab লুকালে বিরতি, I AGREE opt-in, Auto Retry, M4/H1/L2 regression, 2+2 সিট বাছাই আর Arm checklist-এর test। প্রতিটা push-এ GitHub Actions এগুলো আবার চালায়।
+- **195টি automated test pass** করে Node 20, 22 আর 24-এ (LinkeDOM synthetic DOM)। এর মধ্যে আছে backup পছন্দ, বগির অগ্রাধিকার, সাইটের ঘড়ির হিসাব, shortcut, card দেখে "টিকিট নেই" বোঝা, tab লুকালে বিরতি, I AGREE opt-in, Auto Retry, M4/H1/L2 regression, 2+2 সিট বাছাই আর Arm checklist-এর test। প্রতিটা push-এ GitHub Actions এগুলো আবার চালায়।
 - `npm run check` চালায় JavaScript syntax, manifest, permission, host, release allowlist, icon-এর আকার আর version-এর মিলের check।
 - Chromium 141-এ একটা কাল্পনিক mock site-এ:
   - normal, stale-count আর ব্যস্ত page-এ পুরো flow চালানো হয়েছে।
@@ -140,7 +143,7 @@ extension/            Installable MV3 extension (Load unpacked this folder, or u
   assistant.js        Panel UI (shadow DOM), Run/Arm/Stop, Auto Retry, backups, coach priority, site clock for Arm, run timing line, shortcuts
   background.js       Service worker: single run lock, Arm navigation resume, timing/handoff store, keyboard commands
   timing.js           Measurement recorder and phase summary (instrumented time is NOT total extension time)
-tests/                193 Node tests (node:test + LinkeDOM fixtures)
+tests/                195 Node tests (node:test + LinkeDOM fixtures)
 scripts/              check.cjs · benchmark.cjs · package.py (source ZIP) · package_extension.py (release ZIP)
 practice/             Offline practice site that runs the same code on a fictional railway page
 docs/                 User guide, install guide, architecture, known issues, audit, release notes
@@ -155,7 +158,7 @@ Module আর data flow-এর বিস্তারিত: [docs/ARCHITECTURE.m
 
 ```bash
 npm ci                                  # dev dependency: linkedom (tests only)
-npm test                                # 193 tests
+npm test                                # 195 tests
 npm run check                           # syntax, manifest, permissions, allowlist, version match
 node scripts/benchmark.cjs              # synthetic DOM-read call counts (not live ms)
 python3 scripts/package_extension.py    # dist/RAR-Rail-Assist-Pro-v<version>-extension.zip + SHA256SUMS.txt
@@ -198,4 +201,4 @@ RAR Rail Assist Pro is a personal Manifest V3 extension for Chrome and Edge that
 
 **Download:** [latest extension ZIP](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/latest/download/RAR-Rail-Assist-Pro-extension.zip). Extract it, open `chrome://extensions` (or `edge://extensions`), turn on Developer mode, click **Load unpacked** and select the extracted folder.
 
-Not affiliated with Bangladesh Railway or Shohoz. No guarantee of seat or ticket availability. v0.7.0's backup lists and site clock and v0.6.1's no-ticket refresh, hidden-tab pause, disclaimer opt-in and Stop/Esc were checked on the live site. The first live Book Now click found the fixed-header problem fixed in v0.7.1. Live seat selection and checkout timing are not yet measured. See [VALIDATION.md](VALIDATION.md) and [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+Not affiliated with Bangladesh Railway or Shohoz. No guarantee of seat or ticket availability. v0.7.0's backup lists and site clock and v0.6.1's no-ticket refresh, hidden-tab pause, disclaimer opt-in and Stop/Esc were checked on the live site. The first live Book Now clicks found the fixed-header and shut-card problems fixed in v0.7.1 and v0.7.2. Live seat selection and checkout timing are not yet measured. See [VALIDATION.md](VALIDATION.md) and [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).

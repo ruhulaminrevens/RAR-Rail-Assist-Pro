@@ -89,3 +89,21 @@ test('engine honours the close-rows setting only when the plan asks for it',asyn
  const strict=fixture({maps});const e=await codeOf(run(strict,{count:4,minCount:4,closeRows:true}));
  assert.equal(e.code,'no_group');assert.equal(e.retryable,true);assert.match(e.message,/কাছাকাছি সারিতে/);assert.ok(!strict.calls.some(c=>c.startsWith('seat:')));
 });
+// v0.7.2 live (13 Oct 2026): the official card body is div.trip-collapsible {height:0; overflow:hidden; transition:height .2s}
+// and grows to 267 px when open. Its class boxes exist (with layout boxes) while it is shut.
+const clipEnv=f=>A.create({document:f.document,location:f.location,visible:f.visible,rect:f.rect,
+  style:e=>({...f.style(e),overflowX:e.dataset.overflow||'visible',overflowY:e.dataset.overflow||'visible'})});
+test('v0.7.2 live: a shut card body (height 0, overflow hidden) is collapsed even though its class boxes exist',()=>{
+ const f=fixture({open:false,classBoxes:{SNIGDHA:{total:6}}});const body=f.document.querySelector('#fares');
+ body.dataset.h='0';body.dataset.overflow='hidden';const adapter=clipEnv(f);
+ assert.equal(adapter.classInfo('771','SNIGDHA').state,'collapsed');assert.equal(adapter.train('771').expanded,false);
+ body.dataset.h='267';
+ assert.equal(adapter.classInfo('771','SNIGDHA').state,'bookable');assert.equal(adapter.train('771').expanded,true);
+});
+test('v0.7.2 live: engine opens a shut card first and then books from it',async()=>{
+ const f=fixture({open:false,classBoxes:{SNIGDHA:{total:6}}});const body=f.document.querySelector('#fares');
+ body.dataset.h='0';body.dataset.overflow='hidden';
+ f.document.querySelector('h2').addEventListener('click',()=>{body.dataset.h='267';});
+ const r=await E.create(clipEnv(f),f.driver).run({...f.plan,mode:'family'});
+ assert.equal(f.calls[0],'expand:771');assert.equal(f.calls[1],'book:SNIGDHA');assert.equal(r.seats.length,2);
+});

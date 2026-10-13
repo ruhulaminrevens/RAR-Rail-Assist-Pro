@@ -1,5 +1,30 @@
 # Validation
 
+## v0.7.2 — 13 October 2026
+
+- **Cause (live, confirmed):** the user's *Save timing* export of a v0.7.1 run (Dhaka → Santahar, 23 Oct, 771 SNIGDHA, 4
+  seats, page opened by Auto Retry, boot 313 ms): `train_found` at 6680.1 ms with `expanded: true` (the "Train" wait
+  took 63 polls: the site's results arrived late), `class_checked` at 6680.4 ms (`bookable`, total 6), the "Book Now"
+  wait resolved at once, `run_ended` (error) at 6696.8 ms. No seat click.
+- **Site code (read from its public bundle, no request beyond the page's own scripts):** the card body's `ngClass` sets
+  `trip-collapsed` when `isTripShouldExpand && !trip.is_loaded_seat_layout` and `trip-collapsed-height-auto` when
+  `isTripShouldExpand && is_loaded_seat_layout`; `toggleTrip()` (click on `.trip-name`) flips `isTripShouldExpand`;
+  `setIsTripShouldExpand()` only ever sets it to true, for trains that carry the searched class. CSS:
+  `.trip-collapsible{height:0;overflow:hidden;transition:height .2s}`, `.trip-collapsed{height:267px}`,
+  `.book-now-btn:disabled{pointer-events:none}`.
+- **Tests:** 195 pass (193 + 2). The shut-card adapter test and the open-then-book engine test fail on v0.7.1.
+- **Real Chromium 141, live-shaped mock copying that CSS and logic:**
+
+  | Scenario | v0.7.1 | v0.7.2 |
+  |---|---|---|
+  | Cards shut at render, Book Now enabled at 600 ms, the site opens all cards at 2.5 s | Stopped (live message) | Checkout 2805 ms |
+  | Cards shut until the title is clicked | Stopped (live message) | Checkout 2889 ms |
+  | Same, first two searches with 0 tickets | — | Checkout 9403 ms (3 search loads) |
+  | Same, with the 86 px fixed header | — | Checkout 2832 ms |
+
+  Unchanged: normal 1391 ms, stale counts 2167 ms, 60 fps page 1436 ms.
+- **Not established:** a live run from BOOK NOW through seat selection to checkout with v0.7.2.
+
 ## v0.7.1 — 13 October 2026
 
 - **Cause (live):** the user's own run on eticket.railway.gov.bd (Dhaka → Santahar, 23 Oct, RANGPUR EXPRESS (771),
