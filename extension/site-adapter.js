@@ -263,7 +263,7 @@
         const score=(e.tagName==='BUTTON'?20:e.getAttribute('role')==='button'?16:0)+(sem!=='unknown'?8:0)+(solid(css(e).backgroundColor)?2:0);
         const old=candidates.get(label);
         if(old && !old.el.contains(e)&&!e.contains(old.el))throw new Error('The same seat label occurs in separate visible maps.');
-        if(!old||score>old.score)candidates.set(label,{el:e,label,score,sem});
+        if(!old||score>old.score)candidates.set(label,{el:e,label,score,sem,flags:siteFlags(e)});
       }
       if(candidates.size<1||candidates.size>400)throw new Error('The seat grid is not ready or its layout is unsupported.');
       let map=[...candidates.values()][0].el.parentElement;
@@ -279,17 +279,40 @@
         else if(x.sem==='available'){state='available';evidence='available-state';}
         else if(palette.available.includes(bg)&&!palette.selected.includes(bg)){state='available';evidence='available-legend';}
         else if(palette.selected.includes(bg)&&!palette.available.includes(bg)){state='selected';evidence='selected-legend';}
-        return {id:x.label,coach:co.current.name,state,evidence,x:b.x-origin.x,y:b.y-origin.y,w:b.width,h:b.height,node:x.el};
+        return {id:x.label,coach:co.current.name,state,evidence,x:b.x-origin.x,y:b.y-origin.y,w:b.width,h:b.height,node:x.el,...x.flags};
       });
       for(const label of summary.labels)if(!candidates.has(label))throw new Error('Selected seats from another coach exist. Continue manually.');
-      const counts={available:0,selected:0,blocked:0,unknown:0};
-      for(const item of items){counts[item.state]++;if(item.evidence==='unknown')counts.unknown++;}
+      const counts={available:0,selected:0,blocked:0,unknown:0,pending:0};
+      for(const item of items){counts[item.state]++;if(item.evidence==='unknown')counts.unknown++;if(item.pending)counts.pending++;}
       // layout: what must hold still before seats are chosen (coach, identities, positions and sizes, relative to the
       // map); states: availability, which a busy site changes all the time. fingerprint keeps both.
       const r=v=>Math.round(v);
       const layout=JSON.stringify([co.current.value,items.map(s=>[s.id,r(s.x),r(s.y),r(s.w),r(s.h)])]),states=JSON.stringify(items.map(s=>[s.id,s.state,s.evidence]));
       return {items,map,coach:co.current,options:co.options,control:co.element,summaryKnown:summary.known,counts,
         layout,states,fingerprint:layout+states,unknown:counts.unknown};
+    }
+    /* The official seat button carries the site's own request state in its class list (read from the public bundle,
+       14 Oct 2026): 'request_pending' while the site's reserve/release request for that seat is in flight,
+       'seat-disabled' on the other seats while such a request is in flight (or the seat limit is reached),
+       'seat-in-progress' for another user's in-progress ticket. `marked` says the button uses that class vocabulary
+       at all; without it, the absence of 'request_pending' proves nothing. */
+    function siteFlags(e){
+      const c=` ${String(e.className||'')} `;const has=n=>c.includes(` ${n} `);
+      return {pending:has('request_pending'),siteDisabled:has('seat-disabled'),inProgress:has('seat-in-progress'),
+        marked:['seat-available','seat-booked','seat-selected','seat-in-progress','request_pending','seat-disabled'].some(has)};
+    }
+    /* Whether the site's verification token looks ready. The site disables every BOOK NOW while its token is missing
+       (after a BOOK NOW it fetches a fresh one) and while a seat layout is loading; a seat request sent in that gap goes
+       out without the token. Any enabled BOOK NOW on the page: ready. All disabled: not ready. None: unknown. */
+    function tokenReady(){
+      const buttons=[...doc.querySelectorAll('button.book-now-btn')].filter(b=>b.isConnected);
+      const enabled=buttons.filter(b=>!b.disabled&&b.getAttribute('aria-disabled')!=='true').length;
+      return {state:buttons.length?enabled>0:null,enabled,disabled:buttons.length-enabled};
+    }
+    // The site's own inline message inside the open seat map (e.g. why a seat request was refused); bounded.
+    function siteMessage(id){
+      try{const card=train(id).card;const m=all('app-form-error,.form-error',card).map(text).filter(Boolean);return m.length?m.join(' · ').slice(0,180):'';}
+      catch{return '';}
     }
     function checkoutSummary(){
       if(!/\/booking\/train\/trip-info/.test(new URL(loc.href).pathname))return null;
@@ -336,7 +359,7 @@
       if(!result.hasSeatMap&&!result.checkout)result.captureNote='Seat map নেই। Book Now-এর পরে seat grid দৃশ্যমান অবস্থায় diagnostics নিন।';
       return result;
     }
-    return {journey,trains,train,departure,slotTrains,classInfo,classSection,coaches,seats,checkoutSummary,continueButton,blocker,diagnostics,selectedAnywhere,selectionEvidence,activeClass,closeButton,visible,rect,text,all};
+    return {journey,trains,train,departure,slotTrains,classInfo,classSection,coaches,seats,checkoutSummary,continueButton,blocker,diagnostics,selectedAnywhere,selectionEvidence,activeClass,closeButton,tokenReady,siteMessage,visible,rect,text,all};
   }
   const api={create,norm,asciiDigits,firstNumber,seatLabel,trainNumber,coachName,coachCount,dateISO,dateDisplay,classState,sameTrip,safeSearchURL,TIME_SLOTS,timeSlot,inTimeSlot,clockMinutes,timetableDate};
   root.RRAdapter=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;

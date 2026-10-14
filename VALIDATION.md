@@ -1,5 +1,36 @@
 # Validation
 
+## v0.9.0 — 14 October 2026
+
+- **Site study (read-only, public JavaScript, 14 Oct 2026):** seat-button classes (`request_pending`, `seat-disabled`,
+  `seat-in-progress`), the click handler that ignores clicks while a request is in flight, the reserve request carrying
+  the verification token, BOOK NOW disabled until the token returns, booking disabled only while a layout loads, coach
+  switching done in the page (no request), live map updates from the site's socket events. Nothing was clicked or
+  searched on the live site.
+- **Tests:** 321 pass. 24 are new in `tests/v090.test.cjs`: 20 fail on 0.8.2, and 4 retained-behaviour cases pass on both. `npm run check`: 72 release files.
+- **Chromium, fictional mock with the site's class names (`mock-live-090`):**
+
+  | Scenario | 0.9.0 | 0.8.2 |
+  |---|---|---|
+  | Token arrives 2.5 s after BOOK NOW | Checkout 5.4 s; no seat request without a token | Seat clicked without the token, refused, user's step after 20 s |
+  | First seat refused once | Chosen again within 18 ms; checkout 4.0 s | — |
+  | Seat released live 6 s after the map opened (Live Watch 30 s) | Selected 0.7–1.3 s after the release (two runs; the mock takes 0.25 s per coach switch); checkout 9.2–9.9 s; 1 search load | — |
+  | Live Watch 15 s with no release | Fresh Search about every 19.4 s; Stop during the watch works | — |
+  | A click the page never takes | Sent twice, then a fresh Search | — |
+
+- **Regressions on the original mock (0.9.0):**
+  - 771 × 3: 2.9 s.
+  - 3 s seat confirmation: 11.4 s.
+  - Book Now redrawn every 0.7 s: 2.7 s.
+  - Busy departure slot: 4.3 s.
+  - Unanswered seat click: the user's step, 1 search load.
+- **Timing (8) (user's live export, 0.8.2):** 8 attempts, each ended at the card (816 SNIGDHA 0 online tickets); the
+  site's train list 0.0–10.4 s per attempt; extension evaluation 24 ms in total.
+- **Not run live:** 0.9.0 itself. Still to see live:
+  - whether the site's verification-token mode is on;
+  - how long the token takes after BOOK NOW;
+  - how often an open map shows released seats.
+
 ## v0.8.2 — 14 October 2026
 
 - **Release audit of v0.8.1 (F01–F08):** 16 regressions in `tests/audit-v081.test.cjs`; 14 fail on 0.8.1, 2 retained-behaviour cases pass on both. Real-panel-driver cases: Book Now redrawn before the driver, during the uncover wait, endlessly; an unconfirmed seat with Auto Retry ON and a late confirmation (no reload).

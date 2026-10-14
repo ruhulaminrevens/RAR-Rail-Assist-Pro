@@ -249,6 +249,8 @@
     return {boot_ms: Number.isFinite(bootMs) ? +bootMs.toFixed(1) : null, items,
       coach_switches: m.filter(k => k.name === 'action_dispatched_at' && k.meta?.action === 'select_coach').length,
       choices_checked: Math.max(1, m.filter(k => k.name === 'target_started').length),
+      // Live Watch: time spent watching an open map in place (from watch_started to its hit or end), if any.
+      watch_ms: (() => { const s = at('watch_started'), e = m.find(k => k.name === 'watch_hit' || k.name === 'watch_ended'); return s !== null && e ? +(e.at - s).toFixed(1) : null; })(),
       total_ms: +(m[m.length-1].at - start).toFixed(1), complete: points.every(p => p[1] !== null)};
   }
 

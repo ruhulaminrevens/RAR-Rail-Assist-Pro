@@ -1,4 +1,4 @@
-# Architecture — RAR Rail Assist Pro v0.8.2
+# Architecture — RAR Rail Assist Pro v0.9.0
 
 A Manifest V3 extension with no build step. The five content scripts are injected in this order on the two official hosts
 (`document_idle`, top frame only): `timing.js → core.js → site-adapter.js → engine.js → assistant.js`. A service worker
@@ -31,12 +31,21 @@ Run / Arm (panel)
            → Book Now (waits while the site keeps it disabled) → seat map
            coach discovery: check-first list, fits-the-request, open coach, then more advertised seats (skip list in Auto)
            miss → next target; all missed → combined no_group (retryable) or no_class
+           Live Watch (v0.9.0): exactly one map reached, still open, no group → watch it in place for the user's window
+             (passes on DOM changes, ≥ 0.4 s apart, ≤ 0.8 s idle; read-only discovery, marks muted; hit → selection,
+             window over → no_group as before)
              after a switch: map unchanged for 80 ms; suspicious map: unchanged for 240 ms in total (cap 1600 ms)
            choose group: full count first, else the largest authorised fallback; never split coaches
-           for each seat: fresh parse → still available + whole group valid (pair, rows) → scroll/centre → guard runs at
+           for each seat: gate (v0.9.0): no seat request of the site in flight (request_pending) and the verification
+             token ready (any BOOK NOW enabled), ≤ 10 s, no click meanwhile →
+             fresh parse → still available + whole group valid (pair, rows) → scroll/centre → guard runs at
              the moment of dispatch (journey, train/class, coach, selected IDs, group, node identity, blockers) → click
-             → wait until the site shows it selected (up to 20 s); not confirmed → stop as the user's step
-               (ack_unknown: never retried; Seat Details known empty / known with seats / unreadable is reported)
+             → read the site's own request state: selected → next seat;
+               pending → cleared and still free / taken → seat_refused (first seat, nothing held: re-choose from the same
+                 map, ≤ 2 per attempt, then retryable; later seat: the user's step);
+               never pending and still free after 1.5 s (site class names only) → sent once more;
+               otherwise after 20 s → stop as the user's step (ack_unknown: never retried; Seat Details known empty /
+                 known with seats / unreadable, and a request still in flight, are reported)
            verify final selection → timing_prepare (+ expected seats) while waiting for Continue to enable
            verify again → beforeContinueClick → click Continue Purchase → timing_dispatch
   └─ finish(): run status, timing save, release lock
@@ -71,12 +80,21 @@ Outcomes are kept separate on purpose: *seat acknowledged*, *selection verified*
   attempt, search or first seat click.
 - An unknown seat state is never treated as available; green "In Progress" seats count as blocked.
 - Once a seat click starts, the target count is frozen. A conflict stops the run: no automatic deselect, retry or smaller purchase.
+  The one exception (v0.9.0): the site itself finished the first seat's request without giving it (its `request_pending`
+  mark appeared and cleared) and nothing is selected anywhere; then the same open map is read again and a group chosen
+  from it (≤ 2 per attempt), and after that the attempt is a retryable miss.
+- No seat click while the site has a seat request in flight or every BOOK NOW is disabled (its verification token is
+  being renewed); the wait is bounded (10 s) and clicks nothing.
+- A click is sent a second time only when the button uses the site's own class names, never showed `request_pending`,
+  and is still plainly free 1.5 s later (the site did not take it). Once.
+- Live Watch only reads the open map and changes the coach dropdown (a page-only change on the official site); it clicks
+  no seat and opens no BOOK NOW.
 
 ## Storage keys
 
 | Area | Key | Content |
 |---|---|---|
-| `local` | `rarRailAuto2:<hostname>` | Panel preferences (train or `timeSlot`, counts 1–4, `minRule`, coach, XTR opt-in, journey, `autoRetry`, `retryEvery`, `retryLimit`, `sound`, `closeRows`, `backups` (≤ 2 `{trainId, className}`), `coachFirst`, `coachSkip`) |
+| `local` | `rarRailAuto2:<hostname>` | Panel preferences (train or `timeSlot`, counts 1–4, `minRule`, coach, XTR opt-in, journey, `autoRetry`, `retryEvery`, `retryLimit`, `sound`, `closeRows`, `backups` (≤ 2 `{trainId, className}`), `coachFirst`, `coachSkip`, `watch` (Live Watch seconds: 0, 15, 30 or 60)) |
 | `local` | `rarRailAgree` | `{on, at}`: the disclaimer opt-in, shared by both official hosts |
 | `session` | `railRunLock` | `{tabId, token, until, navigation?}`; `navigation.plan.retry` carries `{attempt, startedAt, every, limit}` |
 | `session` | `railRunStatus:<tabId>` | Last terminal run status for that tab (survives same-tab reload) |
@@ -94,4 +112,4 @@ Every message is accepted only from the two allowed HTTPS hosts and only with a 
 ## Known design limitations
 
 See [KNOWN_ISSUES.md](KNOWN_ISSUES.md). v0.6.0 fixes the v0.5.2 issues M4, H1, L1 and L2; v0.6.1 fixes the live-site
-issues N1–N7; v0.7.0 fixes N8 and I1; v0.7.1 fixes N9; v0.7.2 fixes N10; v0.7.3 fixes N11; v0.8.0 fixes the final-audit findings F01–F14; v0.8.1 re-finds a redrawn Book Now; v0.8.2 fixes the release-audit findings F01–F08 (an unconfirmed seat click is never retried; redraw recovery covers the real driver; layout-only map stability). The coach order and stability windows still need live-site timing data from real seat-map runs.
+issues N1–N7; v0.7.0 fixes N8 and I1; v0.7.1 fixes N9; v0.7.2 fixes N10; v0.7.3 fixes N11; v0.8.0 fixes the final-audit findings F01–F14; v0.8.1 re-finds a redrawn Book Now; v0.8.2 fixes the release-audit findings F01–F08 (an unconfirmed seat click is never retried; redraw recovery covers the real driver; layout-only map stability); v0.9.0 follows the site's own seat-request lifecycle and verification token and adds Live Watch (built from the site's public code; not yet observed live). The coach order and stability windows still need live-site timing data from real seat-map runs.

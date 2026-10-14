@@ -1,5 +1,73 @@
 # Version history
 
+## 0.9.0 — The site's own seat-request lifecycle, verification-token gate, Live Watch · 14 October 2026
+
+Source: a read-only study of the official site's public JavaScript (14 Oct 2026; no Search, BOOK NOW or seat click on the
+live site) and the user's timing export (8).
+
+### What the site does (evidence: its public code, not yet observed live)
+- A seat click marks the seat `request_pending` at once and sends the reserve request with the site's current verification
+  token. While a request is in flight (verification-token mode) the other free seats get `seat-disabled` and the site
+  ignores every seat click.
+- After each BOOK NOW the site fetches a fresh verification token; until it arrives every BOOK NOW is disabled. A seat
+  request sent in that gap goes out without a token.
+- A refused request clears `request_pending`; the seat stays free, or turns Booked when the answer says it is taken. The
+  reason is shown inline in the map or as a dialog.
+- An open seat map is updated live from the site's own socket events (reserved, released, in progress). The ticket
+  counts on the train cards are not.
+- The site has its own multiple-tab error (`MULTIPLE_TAB_RUNNING`): keep the railway site in one tab.
+
+### New
+- **Verification-token gate.** Before every seat click the engine waits until no seat request of the site is in flight
+  and the token looks ready (any BOOK NOW on the page enabled), for up to 10 s, clicking nothing meanwhile. A timeout
+  before the first seat is a no-click retry.
+- **Seat request lifecycle.** After a click:
+  - selected → the next seat;
+  - pending, then cleared with the seat still free (refused) or now taken → `seat_refused`;
+  - never pending and still plainly free after 1.5 s → the click was not taken and is sent once more. This applies only when the button uses the site's own class names;
+  - anything else after 20 s → the user's step, as before, now saying when the request is still in flight.
+- **A refused first seat with nothing held is chosen again from the same open map.**
+  - Up to 2 re-choices per attempt, with no reload and no new BOOK NOW. After that it is a retryable miss (`seat_refused` with `safeAfterClick`).
+  - A click the page ignored twice goes straight to a fresh Search.
+  - A refusal whose site message names a limit or another tab or browser is never repeated or retried.
+  - A refused later seat while earlier seats are held stops for the user (amber) and is never retried.
+- **Live Watch** (panel: আরও options → খোলা map-এ নজর).
+  - Choices: Off / 15 / 30 / 60 s. Default 30 s.
+  - When it runs: the only seat map this attempt opened has no acceptable group. That map is watched in place.
+  - Passes: on map changes, at most every 0.4 s and at least every 0.8 s. Read-only: only the coach dropdown is used, and nothing is sent to the site.
+  - A hit goes straight to selection. When the window ends, the attempt ends as before and Auto Retry searches again.
+  - Not used when no map was reached (the card shows no online ticket) or when two or more maps were reached: a fresh Search covers those.
+  - Panel phase: **নজর রাখছি**, with seconds left and passes.
+  - Timing marks: `watch_started`, `watch_pass` (sampled), `watch_hit`, `watch_ended`. Passes add no per-pass marks, so the export stays small.
+- Adapter additions:
+  - Per-seat `pending`, `siteDisabled`, `inProgress` and `marked`, plus `counts.pending`.
+  - `tokenReady()`.
+  - `siteMessage()`: the map's inline error, up to 180 characters.
+- Timing additions:
+  - Marks `seat_gate`, `seat_gate_timeout`, `seat_refused`, `seat_click_ignored` and `replan`.
+  - The panel's time line includes the watch time.
+
+### Timing (8) (user's export, 0.8.2, Dhaka → Cox's Bazar, 816 SNIGDHA, 2 seats)
+- 8 attempts, all ended at the train card: SNIGDHA showed 0 online tickets (`class_rejected`, `no_online_ticket`).
+- The site's train list took 0.0–10.4 s per attempt. Extension evaluation was 24 ms in total. Each gap was the 3 s pause plus about 0.25 s of reload.
+- No map was opened, so Live Watch would not change this case; only a fresh Search shows new card counts.
+
+### Validation
+- 321 automated tests. 24 are new (`tests/v090.test.cjs`): 20 fail on 0.8.2, and 4 retained-behaviour cases pass on both.
+- Real Chromium, fictional mock using the site's class names:
+  - Token arriving 2.5 s after BOOK NOW: seat clicks waited, checkout in 5.4 s. 0.8.2 on the same mock clicked without the token, was refused and stopped as the user's step after 20 s.
+  - First seat refused once: chosen again within 18 ms, checkout in 4.0 s.
+  - Seat released live while watching: selected 0.7–1.3 s later (two runs; the mock takes 0.25 s per coach switch), checkout in 9.2–9.9 s, 1 search load.
+  - 15 s watch with no release: fresh Search about every 19.4 s; Stop works during the watch.
+  - A click the page never takes: sent twice, then a fresh Search.
+- Regressions on the original mock:
+  - 771 × 3: 2.9 s.
+  - 3 s seat confirmation: 11.4 s.
+  - Book Now redrawn every 0.7 s: 2.7 s.
+  - Busy departure slot: 4.3 s.
+  - Unanswered seat click: the user's step, 1 search load.
+- Not run on the live site.
+
 ## 0.8.2 — Final release hardening (v0.8.1 release audit F01–F08) · 14 October 2026
 
 Source: "RAR Rail Assist Pro v0.8.1 — Final Release Readiness Audit" (14 Oct 2026, commit e6878fe): 2 High, 4 Medium, 2 Low.

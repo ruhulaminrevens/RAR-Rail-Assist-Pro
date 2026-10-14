@@ -4,16 +4,31 @@
   const A=root.RRAdapter||(typeof require==='function'?require('./site-adapter.js'):null);
   const TM=root.RRTiming||(typeof require==='function'?(()=>{try{return require('./timing.js');}catch{return null;}})():null);
 
-  /* Error codes let the panel decide whether an Auto Retry is safe. Only failures that happen before any seat click
-     is dispatched, with nothing selected on the site, are ever retried; the panel re-checks the page before retrying.
-     A seat click that was sent but never confirmed ('ack_unknown') is never retried: an empty or unreadable page is
-     not proof that the request failed, and the site may still give the seat later. */
-  const RETRYABLE=new Set(['no_group','not_ready','seat_gone','redraw']);
+  /* Error codes let the panel decide whether an Auto Retry is safe. Failures before any seat click is dispatched, with
+     nothing selected on the site, are retried; the panel re-checks the page before retrying. After a seat click, only
+     one case is retried: the site itself finished that request without giving the seat ('seat_refused' with
+     safeAfterClick: its own pending mark appeared and cleared, nothing is selected anywhere). A seat click that was sent
+     but never confirmed ('ack_unknown') is never retried: an empty or unreadable page is not proof that the request
+     failed, and the site may still give the seat later. */
+  const RETRYABLE=new Set(['no_group','not_ready','seat_gone','redraw','seat_refused']);
   // The site confirms a seat click with a server round trip (about 0.2 s on a normal day). On a crowded release it
   // can take many seconds; a slow confirmation must not be mistaken for a refusal.
   const SEAT_ACK_MS=20000;
   // A control the site redraws between finding it and clicking it is found again this many times (no seat clicked yet).
   const REDRAW_TRIES=4;
+  /* Seat request lifecycle, read from the official seat button (public bundle, 14 Oct 2026). The site marks a seat
+     'request_pending' the moment its click handler sends the reserve request, and ignores every seat click while one
+     is in flight (verification-token mode). It sends the request with its current verification token, which is empty
+     for a moment after each BOOK NOW (all BOOK NOW buttons are disabled until the fresh token arrives).
+       - Before a seat click: wait until no seat request is in flight and the token looks ready (GATE_MS at most).
+       - After it: selected = done; pending then cleared without the seat = the site refused it (no hold);
+         never pending and still plainly available after IGNORED_MS = the click was not taken, so it is sent again
+         (RECLICK_LIMIT); anything else after SEAT_ACK_MS is the user's step, exactly as before. */
+  const GATE_MS=10000,IGNORED_MS=1500,RECLICK_LIMIT=1;
+  // A first seat the site refused, with nothing held: choose again from the same open map, this many times per attempt.
+  const REPLAN_LIMIT=2;
+  // Live Watch: re-read an open map on DOM changes, at most every WATCH_GAP_MS, at least every WATCH_IDLE_MS.
+  const WATCH_GAP_MS=400,WATCH_IDLE_MS=800,WATCH_MAX_MS=120000;
   const fail=(code,message)=>Object.assign(new Error(message),{code});
 
   // Coach-map stability. A map counts as settled when its fingerprint (ids, states, geometry) stays unchanged
@@ -51,8 +66,15 @@
   const compareScore=(a,b)=>{for(let i=0;i<a.length;i++){const d=a[i]-b[i];if(Math.abs(d)>1e-9)return d;}return 0;};
   function create(adapter,driver){
     const attempt=fn=>{try{return fn();}catch{return null;}};
-    const T=driver.timing||(TM?TM.noop():{mark(){},leaf(){},beginWait(){return{};},pollEval(){},
+    const Traw=driver.timing||(TM?TM.noop():{mark(){},leaf(){},beginWait(){return{};},pollEval(){},
       observerEval(){},wake(){},readyPolled(){},readyObserved(){},endWait(){}});
+    /* Live Watch repeats the same read-only discovery many times. Those passes are summarised (watch_* marks) instead of
+       recording every inner mark and wait, which would make one attempt's timing export grow without bound. */
+    let quiet=false;const hush={};
+    const T={mark:(n,m)=>{if(!quiet)Traw.mark(n,m);},leaf:(k,ms)=>{if(!quiet)Traw.leaf(k,ms);},beginWait:l=>quiet?hush:Traw.beginWait(l),
+      pollEval:(w,ms)=>{if(w!==hush)Traw.pollEval(w,ms);},wake:(w,k)=>{if(w!==hush)Traw.wake(w,k);},
+      readyPolled:w=>{if(w!==hush)Traw.readyPolled(w);},endWait:(w,o)=>{if(w!==hush)Traw.endWait(w,o);}};
+    const say=(message,phase)=>{if(!quiet)driver.progress(message,phase);};
     const hr=typeof driver.hrnow==='function'?driver.hrnow:driver.now;
     const timed=(kind,fn)=>{const s=hr();try{return fn();}finally{T.leaf(kind,hr()-s);}};
     // Wait for a DOM change (optionally inside `root`) or `ms`; resolves 'mutation' or 'timeout'.
@@ -69,7 +91,8 @@
         return await body();
       }catch(e){
         if(clicked)e.afterClick=true;
-        e.retryable=!e.afterClick&&RETRYABLE.has(e.code);
+        quiet=false;
+        e.retryable=(!e.afterClick||e.safeAfterClick===true)&&RETRYABLE.has(e.code);
         // The decision that ended this attempt, saved with its timing before any reload (bounded, no page content).
         T.mark('run_error',{code:e.code||null,retryable:!!e.retryable,seat_dispatched:clicked,continue_dispatched:continued,message:String(e.message||'').slice(0,600)});
         throw e;
@@ -116,10 +139,11 @@
       /* Look for an acceptable group for ONE train · class, without clicking any seat. Only harmless controls are used
          (expand the card, Book Now, coach dropdown, Close). Returns the open map with its group, or throws a coded
          error. Every seat of a group is in one coach. */
+      const reached=new Set(); // train · class whose seat map this attempt reached
       async function discover(target,index){
         const {trainId,className}=target;
         T.mark(target.coachName?'target_rechecked':'target_started',{index,trainId,className});
-        driver.progress(slotMode?`${A.timeSlot(plan.timeSlot).label} · ট্রেন ${trainId} · ${className} যাচাই করছি…`:index?`${ordinal(index)} পছন্দ দেখছি: ট্রেন ${trainId} · ${className}`:'আপনার নির্দিষ্ট ট্রেন ও class খুঁজছি…','train_search');
+        say(slotMode?`${A.timeSlot(plan.timeSlot).label} · ট্রেন ${trainId} · ${className} যাচাই করছি…`:index?`${ordinal(index)} পছন্দ দেখছি: ট্রেন ${trainId} · ${className}`:'আপনার নির্দিষ্ট ট্রেন ও class খুঁজছি…','train_search');
         let listedSince=null;
         const t=await wait(()=>{
           const found=attempt(()=>adapter.train(trainId));if(found)return found;
@@ -182,6 +206,7 @@
         }
         let snapshot=await wait(()=>adapter.seats(trainId),'Seat map');
         T.mark('seat_map_ready',{trainId,coach:snapshot.coach.name,seats:snapshot.items.length,unknown:snapshot.unknown});
+        reached.add(`${trainId}|${className}`);
         if(snapshot.items.some(x=>x.state==='selected'))throw new Error('Existing seat selection detected. Continue manually.');
         const all=snapshot.options;
         let choices=plan.coach&&plan.coach!=='auto'?all.filter(o=>o.name===plan.coach):all.filter(o=>plan.includeExtra||!o.extra);
@@ -233,7 +258,7 @@
           const c=snapshot.counts||{};
           const suspicious=(snapshot.unknown||0)>0||((c.available||0)<minimum&&(option.count===null||option.count>=minimum));
           if(!suspicious)return;
-          driver.progress(`Seat map স্থির হওয়ার অপেক্ষা: ${option.name}`,'coach_scan');
+          say(`Seat map স্থির হওয়ার অপেক্ষা: ${option.name}`,'coach_scan');
           await stabilize('Map settle',SETTLE_STABLE_MS,SETTLE_MAX_MS,stableSince);
         };
         const openCoach=async option=>{
@@ -242,7 +267,7 @@
           let stableSince;
           if(snapshot.coach.value!==option.value){
             const oldNodes=new Set(snapshot.items.map(s=>s.node)),oldIds=new Set(snapshot.items.map(s=>s.id));
-            driver.progress(`বগি দেখছি: ${option.name}`,'coach_scan');await driver.select(snapshot.control,option.value);
+            say(`বগি দেখছি: ${option.name}`,'coach_scan');await driver.select(snapshot.control,option.value);
             T.mark('action_dispatched_at',{action:'select_coach',trainId,coach:option.name});
             snapshot=await wait(()=>{const s=adapter.seats(trainId);
               const newIdentity=s.items.every(x=>!oldIds.has(x.id));
@@ -282,9 +307,48 @@
         return {trainId,className,trainName:t.name,group,snapshot};
       }
 
+      /* Live Watch. The site updates an OPEN seat map live (its own socket events: seats reserved, released, in progress),
+         but never the ticket counts on the train cards. When the only map this attempt opened has no acceptable group,
+         that map is watched in place for the user's window: a released seat is seen at once, without the pause, reload,
+         train list and map load of a fresh Search. Every pass is the same read-only discovery as before (coach dropdown
+         only, no seat clicked, no request to the site); passes run on DOM changes, at most every WATCH_GAP_MS and at
+         least every WATCH_IDLE_MS. When the window ends the attempt ends exactly as before (Auto Retry searches again). */
+      let watchLeft=Math.max(0,Math.min(WATCH_MAX_MS,Number(plan.watchMs)||0));
+      const mapOpen=target=>!!attempt(()=>adapter.coaches(target.trainId))&&(attempt(()=>adapter.activeClass(target.trainId))||driver.openClass?.(target.trainId))===target.className;
+      async function watch(target,index,miss){
+        const started=driver.now(),end=started+watchLeft;let last=miss,lastPass=started,passes=0;
+        driver.extendDeadline?.(watchLeft+30000);
+        T.mark('watch_started',{trainId:target.trainId,className:target.className,window_ms:watchLeft});
+        const tell=()=>driver.progress(`খোলা map-এ নজর রাখছি: ট্রেন ${target.trainId} · ${target.className} · ${Math.max(0,Math.ceil((end-driver.now())/1000))}s বাকি${passes?` · ${passes} বার দেখা`:''}\nএখন: ${clean(last).split('\n')[0].split('।')[0].slice(0,140)}।\nসিট খালি হলেই নেবে; কোনো সিট click হয়নি।`,'watching');
+        tell();
+        try{
+          for(;;){
+            const card=attempt(()=>adapter.train(target.trainId).card);
+            await change(Math.max(1,Math.min(WATCH_IDLE_MS,end-driver.now())),card?.isConnected?card:undefined);
+            const gap=WATCH_GAP_MS-(driver.now()-lastPass);if(gap>0)await driver.sleep(gap);
+            assert();if(driver.now()>=end)break;
+            if(!mapOpen(target)){T.mark('watch_ended',{passes,ms:driver.now()-started,outcome:'map_closed'});throw fail('no_group',`${clean(last)}\nনজরের সময় seat map বন্ধ হয়ে গেছে। কোনো সিট click করা হয়নি।`);}
+            lastPass=driver.now();passes++;quiet=true;
+            try{const r=await discover(target,index);quiet=false;T.mark('watch_hit',{passes,ms:driver.now()-started});return r;}
+            catch(e){quiet=false;if(e.code!=='no_group')throw e;last=e.message;if(passes<=3||passes%10===0)T.mark('watch_pass',{passes,code:e.code});}
+            tell();
+          }
+          T.mark('watch_ended',{passes,ms:driver.now()-started,outcome:'window'});
+          throw fail('no_group',`${clean(last)}\nখোলা map-এ ${Math.round((driver.now()-started)/1000)} সেকেন্ড নজর রাখা হয়েছে (${passes} বার দেখা); গ্রহণযোগ্য group আসেনি। কোনো সিট click করা হয়নি।`);
+        }finally{quiet=false;watchLeft=Math.max(0,watchLeft-(driver.now()-started));}
+      }
+      // Slot mode compares trains by a descriptor; the winner is then opened and read again before any selection.
+      const resolve=async candidate=>{
+        if(!slotMode)return candidate;
+        const r={...await discover(candidate,candidate.index),index:candidate.index};
+        if(compareScore(groupScore(r.group,r.snapshot.items),candidate.score)>0)throw fail('no_group','সেরা group আবার যাচাই করার সময় বদলেছে। কোনো সিট click করা হয়নি; fresh Search প্রয়োজন।');
+        return r;
+      };
+
       // Primary first, then the user's backups, all on this one search page. The first train · class with an
       // acceptable group wins; only when none has one is the attempt over (Auto Retry then searches again).
       let found=null;const misses=[];
+      const watchable=target=>watchLeft>0&&reached.size===1&&reached.has(`${target.trainId}|${target.className}`)&&mapOpen(target);
       for(const [index,target] of targets.entries()){
         try{const candidate={...await discover(target,index),index};
           if(!slotMode){found=candidate;break;}
@@ -292,20 +356,37 @@
           if(!found||compareScore(candidate.score,found.score)<0)found=candidate;
         }
         catch(e){
-          if(!['no_group','not_ready','no_class'].includes(e.code)||(!slotMode&&targets.length===1))throw e;
-          misses.push({index,target,code:e.code,message:clean(e.message)});
+          const single=!slotMode&&targets.length===1;
+          if(!['no_group','not_ready','no_class'].includes(e.code)||(single&&!(e.code==='no_group'&&watchable(target))))throw e;
+          misses.push({index,target,code:e.code,message:clean(e.message),error:e});
           T.mark('target_missed',{index,trainId:target.trainId,className:target.className,code:e.code});
         }
       }
+      // Watch only when exactly one map was reached in this attempt: with several, a fresh Search covers them all.
+      if(!found){const m=misses.find(x=>x.code==='no_group'&&watchable(x.target));
+        if(m){try{found={...await watch(m.target,m.index,m.error.message),index:m.index};}
+          catch(e){if(e.code!=='no_group')throw e;m.message=clean(e.message);m.error=e;}}}
       if(!found){
+        if(!slotMode&&targets.length===1)throw misses[0].error;
         const text=misses.map(m=>`${slotMode?'':`${ordinal(m.index)} পছন্দ `}(ট্রেন ${m.target.trainId} · ${m.target.className}): ${m.message}`).join('\n');
         throw fail(!slotMode&&misses.every(m=>m.code==='no_class')?'no_class':'no_group',`${slotMode?`${A.timeSlot(plan.timeSlot).label}-এর ${misses.length}টি ট্রেনের কোনোটিতেই`:'কোনো পছন্দেই'} এখন গ্রহণযোগ্য সিট নেই। কোনো সিট click করা হয়নি।\n${text}`);
       }
-      if(slotMode){
-        const descriptor=found;
-        found={...await discover(descriptor,descriptor.index),index:descriptor.index};
-        if(compareScore(groupScore(found.group,found.snapshot.items),descriptor.score)>0)throw fail('no_group','সেরা group আবার যাচাই করার সময় বদলেছে। কোনো সিট click করা হয়নি; fresh Search প্রয়োজন।');
+      found=await resolve(found);
+      /* A first seat the site refused with nothing held is not the end of the attempt: the same open map is read again
+         (no reload, no new BOOK NOW) and a group is chosen from what it shows now. Bounded; after that, or when the map
+         has no acceptable group any more, the refusal ends the attempt as a retryable one. */
+      for(let round=1;;round++){
+        try{return await selectAndContinue(found);}
+        catch(e){
+          if(e.code!=='seat_refused'||!e.safeAfterClick||e.outcome==='ignored'||round>REPLAN_LIMIT)throw e; // a click the page keeps ignoring needs a fresh page
+          T.mark('replan',{round,seat:e.seat||null,outcome:e.outcome||null});
+          driver.progress(`${e.seat||'সিট'} সাইট দেয়নি; একই খোলা map থেকে আবার বাছাই করছি (${round}/${REPLAN_LIMIT})…`,'coach_scan');
+          const again={trainId:found.trainId,className:found.className,departure:found.departure},index=found.index;
+          try{found=await resolve({...await discover(again,index),index});}
+          catch(d){if(['no_group','not_ready'].includes(d.code))throw e;throw d;}
+        }
       }
+      async function selectAndContinue(found){
       const {trainId,className,group}=found;let snapshot=found.snapshot;
       const targetCount=group.seats.length;
       if(slotMode||found.index)driver.progress(`${slotMode?A.timeSlot(plan.timeSlot).label:ordinal(found.index)+' পছন্দ'}: ${found.trainName} · ${className}`,'coach_scan');
@@ -326,43 +407,100 @@
         const anywhere=adapter.selectedAnywhere();if(anywhere.some(id=>!done.includes(id)))throw new Error('Seat selection changed outside this run.');
         return s;
       };
-      for(const seat of group.seats){
-        // A seat button the site redraws before this click is sent (same seat, still available) is read again and
-        // clicked fresh; nothing was dispatched for it. A seat that is no longer available still stops as before.
-        for(let tries=1,sent=false;;tries++){
-          assert();snapshot=timed('adapter.seats',()=>adapter.seats(trainId));
-          if(snapshot.coach.name!==coach)throw new Error('Coach changed during selection.');
-          assertFamily(snapshot.items);
-          const selected=snapshot.items.filter(s=>s.state==='selected');
-          if(selected.length!==done.length||selected.some(s=>!done.includes(s.id)))throw new Error('Seat selection changed outside this run.');
-          const candidate=snapshot.items.find(s=>s.id===seat.id);
-          if(!candidate||candidate.state!=='available')throw (done.length?new Error(`Seat ${seat.id} is no longer available. No retry was sent.`):fail('seat_gone',`Seat ${seat.id} is no longer available. No retry was sent.`));
-          driver.progress(`সিট নির্বাচন: ${seat.id} · ${done.length+1}/${targetCount}`,'seat_selection');
-          try{
-            await driver.click(candidate.node,()=>{const fresh=validateSelection(),current=fresh.items.find(x=>x.id===seat.id);
-              if(current&&current.state==='available'&&current.node!==candidate.node)throw fail('redraw',`Seat ${seat.id} was redrawn before dispatch.`);
-              if(!current||current.state!=='available')throw fail('seat_gone',`Seat ${seat.id} changed before dispatch. No retry was sent.`);
-            },()=>{clicked=true;sent=true;});
-          }catch(e){
-            if(e.code!=='redraw'||sent)throw e;
-            T.mark('control_redrawn',{action:'seat_click',seat:seat.id,tries});
-            if(tries>=REDRAW_TRIES)throw fail('not_ready',`সাইট ${seat.id} বারবার নতুন করে আঁকছে, তাই click করা যায়নি।`);
-            await change(100);continue;
-          }
-          break;
+      const held=()=>done.length?` আগে নেওয়া সিট (${done.join(', ')}) selected আছে; আর কোনো click হয়নি।`:' কোনো সিট click করা হয়নি।';
+      /* Before a seat click: no seat request of the site is in flight (it would ignore the click) and its verification
+         token looks ready (a request sent without it is refused). Nothing is clicked while waiting. */
+      const gate=async seat=>{
+        const since=driver.now();let why='';
+        try{
+          const r=await wait(()=>{
+            const s=adapter.seats(trainId),busy=s.items.filter(i=>i.pending).map(i=>i.id);
+            if(busy.length){why=`সাইটের আগের seat request এখনো চলছে (${busy.slice(0,3).join(', ')})`;return null;}
+            const tk=adapter.tokenReady?attempt(()=>adapter.tokenReady()):null;
+            if(tk?.state===false){why='সাইটের verification token এখনো তৈরি হয়নি (সব BOOK NOW বন্ধ)';return null;}
+            return {token:tk?tk.state:null};
+          },`Seat ${seat.id} ready`,GATE_MS);
+          const waited=driver.now()-since;if(waited>0)T.mark('seat_gate',{seat:seat.id,waited_ms:waited,token:r.token});
+        }catch(e){
+          if(e.code!=='not_ready')throw e;
+          T.mark('seat_gate_timeout',{seat:seat.id,reason:/request/.test(why)?'pending':why?'token':'unreadable'});
+          throw fail('not_ready',`${seat.id}-এ click পাঠানো হয়নি: ${why||'seat map পড়া যায়নি'}, ${GATE_MS/1000} সেকেন্ডেও শেষ হয়নি।${held()}`);
         }
-        T.mark('action_dispatched_at',{action:'seat_click',seat:seat.id,index:done.length+1,of:targetCount});
-        try{await wait(()=>adapter.seats(trainId).items.find(s=>s.id===seat.id)?.state==='selected',`Seat ${seat.id}`,SEAT_ACK_MS);}
-        catch(e){
+      };
+      /* After a seat click: what the site did with the request, from its own marks on the seat button.
+         'selected' | 'refused' (its pending mark cleared, the seat still free) | 'taken' (cleared, the seat now taken)
+         | 'ignored' (never pending, still plainly free after IGNORED_MS: the site did not take the click). */
+      const settleSeat=async seat=>{
+        const sentAt=driver.now();let sawPending=false;
+        try{
+          return await wait(()=>{
+            const s=adapter.seats(trainId),x=s.items.find(i=>i.id===seat.id);
+            if(!x)return null;
+            if(x.state==='selected')return 'selected';
+            if(x.pending){sawPending=true;return null;}
+            if(sawPending&&!s.counts?.pending)return x.state==='available'?'refused':'taken';
+            if(!sawPending&&x.marked&&x.state==='available'&&!s.counts?.pending&&driver.now()-sentAt>=IGNORED_MS)return 'ignored';
+            return null;
+          },`Seat ${seat.id}`,SEAT_ACK_MS);
+        }catch(e){
           if(e.code!=='not_ready')throw e;
           /* The click was really sent and the site has not confirmed it. Whether the page now shows nothing, cannot be
-             read, or shows the seat taken, none of it proves the request failed: stop here, with no further click and
-             no new Search, and let the user look at the page. Known empty, known selected and unreadable are reported
-             separately. */
-          const ev=attempt(()=>adapter.selectionEvidence()),own=attempt(()=>adapter.seats(trainId).items.find(s=>s.id===seat.id)?.state);
+             read, shows the request still in flight, or shows the seat taken, none of it proves the request failed: stop
+             here, with no further click and no new Search, and let the user look at the page. */
+          const ev=attempt(()=>adapter.selectionEvidence()),own=attempt(()=>adapter.seats(trainId).items.find(s=>s.id===seat.id));
           const shown=ev?.known?(ev.labels.length?`Seat Details-এ আছে: ${ev.labels.join(', ')}`:'Seat Details-এ এখনো কোনো সিট নেই'):'Seat Details পড়া যায়নি';
-          T.mark('seat_ack_unknown',{seat:seat.id,index:done.length+1,summary:ev?.known?'known':'unknown',selected:ev?.labels?.length??null,state:own??'unreadable'});
-          throw fail('ack_unknown',`Seat ${seat.id}: click পাঠানো হয়েছে, কিন্তু সাইট ${SEAT_ACK_MS/1000} সেকেন্ডেও নিশ্চিত করেনি (${shown}${own==='blocked'?`; ${seat.id} এখন Booked/In Progress দেখাচ্ছে`:own==null?`; ${seat.id} map-এ পড়া যায়নি`:''})। সাইট পরে সিটটা দিতে পারে, তাই আর কোনো click বা নতুন Search করা হয়নি। Map দেখে নিন: সিট selected হলে Continue করুন, না হলে আবার Run দিন।`);
+          const state=own?(own.pending?'pending':own.state):'unreadable';
+          T.mark('seat_ack_unknown',{seat:seat.id,index:done.length+1,summary:ev?.known?'known':'unknown',selected:ev?.labels?.length??null,state,saw_pending:sawPending});
+          throw fail('ack_unknown',`Seat ${seat.id}: click পাঠানো হয়েছে, কিন্তু সাইট ${SEAT_ACK_MS/1000} সেকেন্ডেও নিশ্চিত করেনি (${shown}${state==='pending'?`; ${seat.id}-এর request সাইটে এখনো চলছে`:state==='blocked'?`; ${seat.id} এখন Booked/In Progress দেখাচ্ছে`:state==='unreadable'?`; ${seat.id} map-এ পড়া যায়নি`:''})। সাইট পরে সিটটা দিতে পারে, তাই আর কোনো click বা নতুন Search করা হয়নি। Map দেখে নিন: সিট selected হলে Continue করুন, না হলে আবার Run দিন।`);
+        }
+      };
+      // The site finished the request without giving the seat. With nothing held it is a clean, retryable miss.
+      const refused=(seat,outcome)=>{
+        const site=attempt(()=>adapter.siteMessage?.(trainId))||'';
+        const ev=attempt(()=>adapter.selectionEvidence()),anywhere=attempt(()=>adapter.selectedAnywhere());
+        const nothingHeld=!done.length&&Array.isArray(anywhere)&&!anywhere.length&&!(ev?.labels?.length);
+        // A refusal that names a limit (too many requests, time limit, another tab or browser) is never repeated.
+        const limited=/limit|exceed|too many|multiple|another (tab|browser|device)|browser|try (again )?later/i.test(site);
+        T.mark('seat_refused',{seat:seat.id,index:done.length+1,outcome,site_message:!!site,nothing_held:nothingHeld,limited});
+        const why=outcome==='taken'?`সাইট ${seat.id}-এর request ফিরিয়ে দিয়েছে; সিটটা এখন অন্য কারো (Booked/In Progress)`:outcome==='ignored'?`সাইট ${seat.id}-এর click নেয়নি (কোনো request যায়নি)`:`সাইট ${seat.id}-এর request ফিরিয়ে দিয়েছে; সিটটা এখনো খালি দেখাচ্ছে`;
+        const e=fail('seat_refused',`${why}${site?` (সাইটের বার্তা: ${site})`:''}।${limited?' সাইট কোনো সীমা বা একাধিক tab/browser-এর কথা বলছে, তাই আর চেষ্টা করা হয়নি; সাইটের বার্তা দেখে নিজে পরের ধাপ নিন।':''}${nothingHeld?' কোনো সিট আপনার নামে ধরা নেই।':`${held()} Map দেখে নিজে আরেকটি সিট বেছে Continue করুন, অথবা সিটগুলো ছেড়ে আবার Run দিন।`}`);
+        return Object.assign(e,{seat:seat.id,outcome,safeAfterClick:nothingHeld&&!limited});
+      };
+      for(const seat of group.seats){
+        for(let reclicks=0;;reclicks++){
+          await gate(seat);
+          // A seat button the site redraws before this click is sent (same seat, still available) is read again and
+          // clicked fresh; nothing was dispatched for it. A seat that is no longer available still stops as before.
+          for(let tries=1,sent=false;;tries++){
+            assert();snapshot=timed('adapter.seats',()=>adapter.seats(trainId));
+            if(snapshot.coach.name!==coach)throw new Error('Coach changed during selection.');
+            assertFamily(snapshot.items);
+            const selected=snapshot.items.filter(s=>s.state==='selected');
+            if(selected.length!==done.length||selected.some(s=>!done.includes(s.id)))throw new Error('Seat selection changed outside this run.');
+            const candidate=snapshot.items.find(s=>s.id===seat.id);
+            if(!candidate||candidate.state!=='available')throw (done.length?new Error(`Seat ${seat.id} is no longer available. No retry was sent.`):fail('seat_gone',`Seat ${seat.id} is no longer available. No retry was sent.`));
+            driver.progress(`সিট নির্বাচন: ${seat.id} · ${done.length+1}/${targetCount}`,'seat_selection');
+            try{
+              await driver.click(candidate.node,()=>{const fresh=validateSelection(),current=fresh.items.find(x=>x.id===seat.id);
+                if(current&&current.state==='available'&&current.node!==candidate.node)throw fail('redraw',`Seat ${seat.id} was redrawn before dispatch.`);
+                if(!current||current.state!=='available')throw fail('seat_gone',`Seat ${seat.id} changed before dispatch. No retry was sent.`);
+                if(fresh.counts?.pending)throw fail('site_busy',`A seat request of the site started before ${seat.id} was sent.`);
+              },()=>{clicked=true;sent=true;});
+            }catch(e){
+              // A seat request the site started meanwhile (the user's own click): nothing was sent; wait for it again.
+              if(e.code==='site_busy'&&!sent){if(tries>=REDRAW_TRIES)throw fail('not_ready',`সাইটের অন্য seat request চলছিল, তাই ${seat.id}-এ click করা যায়নি।${held()}`);await gate(seat);continue;}
+              if(e.code!=='redraw'||sent)throw e;
+              T.mark('control_redrawn',{action:'seat_click',seat:seat.id,tries});
+              if(tries>=REDRAW_TRIES)throw fail('not_ready',`সাইট ${seat.id} বারবার নতুন করে আঁকছে, তাই click করা যায়নি।${held()}`);
+              await change(100);continue;
+            }
+            break;
+          }
+          T.mark('action_dispatched_at',{action:'seat_click',seat:seat.id,index:done.length+1,of:targetCount,...(reclicks?{reclick:reclicks}:{})});
+          const outcome=await settleSeat(seat);
+          if(outcome==='selected')break;
+          if(outcome==='ignored'&&reclicks<RECLICK_LIMIT){T.mark('seat_click_ignored',{seat:seat.id,reclicks:reclicks+1});continue;}
+          throw refused(seat,outcome);
         }
         done.push(seat.id);
       }
@@ -396,6 +534,7 @@
       }
       T.mark('run_finished',{seats:done.length,continued:!!plan.advance});
       return {seats:done,coach,trainId,className,trainName:found.trainName,targetIndex:found.index,timeSlot:slotMode?plan.timeSlot:null,requestedCount:requested,minCount:minimum,targetCount,reduced:targetCount<requested,group:group.kind,pair:group.pair||[],adjacentPairs:group.adjacentPairs,preference:group.preference,continued:!!plan.advance,ticketConfirmed:false};
+      }
       }
     }
     return {run};

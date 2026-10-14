@@ -4,6 +4,21 @@ Sources: the independent audit of v0.5.2 (13 October 2026, report V2; summary an
 and the live-site runs of v0.6.0, v0.6.1 and v0.7.0 (13 October 2026). None of these ever caused a wrong seat click or
 touched payment.
 
+## v0.9.0: built from the site's own code, still to observe live
+
+v0.9.0 follows the site's seat-request lifecycle and verification token as read from its public JavaScript
+(14 October 2026). Mock runs confirm the logic; the live site has not been run with 0.9.0 yet. To observe:
+
+- **Verification-token mode.** Whether the site has it on, and how long the token takes after a BOOK NOW. While every
+  BOOK NOW is disabled, 0.9.0 waits (up to 10 s) before a seat click. If the site ever disables every BOOK NOW for
+  another reason, the first seat would wait the full 10 s and the attempt would be retried with no click.
+- **Live Watch value.** How often an open map shows released seats (socket updates) within the window. Seats that come
+  back without a socket event (for example an expired hold, if the site does not announce it) appear only after a fresh
+  Search, so a long window delays them; 15 s or Off is the choice when that matters more.
+- **Refusals.** Which reasons the site gives for a refused seat (inline message or dialog). A dialog stops the run as
+  before (the user's step).
+- **One tab.** The site's own code has a multiple-tab error (`MULTIPLE_TAB_RUNNING`). Keep the railway site in one tab.
+
 ## Release audit of v0.8.1 (14 October 2026), fixed in v0.8.2
 
 Source: "RAR Rail Assist Pro v0.8.1 — Final Release Readiness Audit" (commit e6878fe; 10 offline probes). No wrong live

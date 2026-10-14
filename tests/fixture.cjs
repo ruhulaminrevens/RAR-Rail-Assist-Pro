@@ -37,11 +37,13 @@ function fixture(config={}){
     const prefix=config.prefixes?.[current]||current;
     $('#grid').innerHTML=maps[current].map((s,i)=>{
       const id=`${prefix}-${i+1}`,state=selected.has(id)?'selected':s,x=[0,45,90,195,240][i%5],y=Math.floor(i/5)*45;
-      return `<button data-seat="${id}" data-x="${x}" data-y="${y}" data-w="35" data-h="35" data-bg="${palette[state]||'#777'}" class="seat ${config.opaque?'opaque':state}" ${s==='disabled'?'disabled':''}><span data-x="${x+4}" data-y="${y+4}" data-w="25" data-h="25">${id}</span></button>`;
+      return `<button data-seat="${id}" data-x="${x}" data-y="${y}" data-w="35" data-h="35" data-bg="${palette[state]||'#777'}" class="seat ${config.opaque?'opaque':state}${config.official?` seat-${state==='in_progress'?'in-progress':state}`:''}" ${s==='disabled'?'disabled':''}><span data-x="${x+4}" data-y="${y+4}" data-w="25" data-h="25">${id}</span></button>`;
     }).join('');
     for(const e of document.querySelectorAll('[data-seat]'))e.addEventListener('click',()=>{
       const id=e.dataset.seat;calls.push(`seat:${id}`);
       if(config.conflict===id){e.className='seat booked';e.dataset.bg=palette.booked;return;}
+      // The official site marks the seat 'request_pending' while its reserve request is in flight (v0.9.0 tests).
+      if(config.pending?.includes(id)){e.classList.add('request_pending');return;}
       selected.add(id);e.className=config.opaque?'seat opaque':'seat selected';e.dataset.bg=palette.selected;
       if(config.selectedDisabled)e.disabled=true;
       summary();if(config.afterSeat)config.afterSeat({document,location,selected,calls,id});
