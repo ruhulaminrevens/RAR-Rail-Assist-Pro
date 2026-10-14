@@ -4,7 +4,7 @@
   const bootMs=globalThis.performance?.now?.()??0; // ms since this page's navigation started
   const loc=location.protocol==='file:'&&globalThis.RRPractice?.location?globalThis.RRPractice.location:location;
   const C=globalThis.RRCore,A=globalThis.RRAdapter,adapter=A.create({document,location:loc});
-  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.8.0';
+  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.8.1';
   const key=`rarRailAuto2:${loc.hostname}`,stored=(await chrome.storage.local.get(key))[key]||{};
   // The disclaimer opt-in is one decision for both official hosts (same railway e-ticket terms), unlike per-host preferences.
   const AGREE_KEY='rarRailAgree',agreeShared=(await chrome.storage.local.get(AGREE_KEY))[AGREE_KEY];
@@ -470,7 +470,7 @@
     if(!free){const what=top?`${top.tagName.toLowerCase()}${top.className&&typeof top.className==='string'?'.'+top.className.trim().split(/\s+/).slice(0,2).join('.'):''}`:'কিছু নেই (control-টি দেখা যাচ্ছে না)';
       throw new Error(`Railway control-টি অন্য site element দিয়ে ঢাকা বা inactive (উপরে: ${what.slice(0,60)})। Notice/modal বন্ধ করে আবার Run দিন।`);}
     check(runEpoch);const latestBlocker=adapter.blocker();if(latestBlocker)throw new Error(latestBlocker.message);
-    if(!e.isConnected||e.disabled||e.getAttribute('aria-disabled')==='true')throw new Error('The website control changed before dispatch.');
+    if(!e.isConnected||e.disabled||e.getAttribute('aria-disabled')==='true')throw Object.assign(new Error('The website control changed before dispatch.'),{code:'redraw'}); // retryable only before any seat click
     guard?.();check(runEpoch);beforeDispatch?.();e.click();
   }
   function showRetry(r,extra=''){

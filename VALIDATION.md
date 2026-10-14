@@ -1,5 +1,12 @@
 # Validation
 
+## v0.8.1 — 14 October 2026
+
+- **Live evidence (user screenshots, v0.8.0, Dhaka → Cox's Bazar, 816 AC_S, 70+ users):** "Book Now changed before dispatch" ended Auto Retry at attempt 2 (train and class 2.3 s, no seat clicked); "Seat GHA-11 did not become ready" ended it at attempt 3 (train and class 1.8 s, seat map 6.2 s, total 8.0 s) with no seat selected on the site; "Seat map did not become ready" after the site's own Book Now spinner (retried, as designed).
+- **Tests:** 281 pass; the 3 new regressions fail on 0.8.0.
+- **Chromium mock:** specific train 2680 ms; late cards + fixed header + two empty searches 9453 ms.
+- **Not run live yet.**
+
 ## v0.8.0 — 14 October 2026
 
 - **Tests:** 277 pass; audit F01–F14 each have a regression; the Arm no-early test fails on 0.7.3 (fired 25 ms before release at a 5.1 s offset).

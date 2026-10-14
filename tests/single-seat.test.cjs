@@ -23,7 +23,8 @@ test('Auto slot solo compares trains and coaches without adding an unwanted seco
  const r=await solo(f);assert.equal(r.trainId,'705');assert.equal(r.seats.length,1);assert.equal(r.preference.deprioritizedSeats,0);assert.equal(f.calls.filter(c=>c.startsWith('seat:')).length,1);assert.equal(f.calls.at(-1),'continue:705');
 });
 test('solo honors blockers, existing selection and a conflict after its one click',async()=>{
- const f=fixture({conflict:'GA-1'});await assert.rejects(solo(f),e=>e.afterClick===true&&e.retryable===false);assert.ok(!f.calls.includes('continue'));
+ // v0.8.1: the one click was refused and nothing is selected anywhere, so nothing is held: retryable (no_ack).
+ const f=fixture({conflict:'GA-1'});await assert.rejects(solo(f),e=>e.code==='no_ack'&&!e.afterClick&&e.retryable===true&&/অন্য কেউ/.test(e.message));assert.ok(!f.calls.includes('continue'));
  const g=fixture();g.selected.add('GA-3');g.render();await assert.rejects(solo(g),/selected/);assert.deepEqual(g.calls,[]);
  const b=fixture();b.document.body.insertAdjacentHTML('beforeend','<div role="dialog">OTP verification</div>');await assert.rejects(solo(b),e=>e.retryable===false);assert.deepEqual(b.calls,[]);
 });

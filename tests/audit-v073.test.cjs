@@ -51,3 +51,43 @@ test('v0.8.0: Arm never fires before the site clock reaches the release, whateve
    assert.ok(late<=1025,`skew ${skew}: fired ${late} ms after release (more than the usable uncertainty)`);
  }
 });
+
+// v0.8.1: found on the live site on 14 Oct 2026 (Dhaka → Cox's Bazar, AC_S, 70+ users on the page).
+const E=require('../extension/engine.js'),{fixture}=require('./fixture.cjs');
+const runE=f=>E.create(f.adapter,f.driver).run({...f.plan,mode:'family'});
+const redrawBookNow=(f,times)=>{let n=0;const click=f.driver.click;
+  f.driver.click=async(e,guard,before)=>{
+    if(e.classList?.contains('book-now-btn')&&n<times){n++;
+      const fresh=e.cloneNode(true);
+      fresh.addEventListener('click',()=>{f.calls.push('book:SNIGDHA');for(const s of f.document.querySelectorAll('.fare'))s.classList.toggle('active',s===fresh.parentElement);f.document.querySelector('#seatMap').removeAttribute('hidden');});
+      e.replaceWith(fresh);}
+    return click(e,guard,before);};
+  return ()=>n;};
+
+test('v0.8.1: a Book Now that the site redraws just before the click is found again instead of stopping the run',async()=>{
+ const f=fixture({open:false}),count=redrawBookNow(f,2);
+ const r=await runE(f);
+ assert.equal(count(),2);assert.equal(r.seats.length,2);assert.equal(f.calls.filter(c=>c.startsWith('book:')).length,1);
+});
+
+test('v0.8.1: a Book Now that keeps changing ends the attempt as retryable, with no seat clicked',async()=>{
+ const f=fixture({open:false});redrawBookNow(f,99);
+ const e=await runE(f).then(()=>null,x=>x);
+ assert.equal(e.code,'not_ready');assert.equal(e.retryable,true);assert.ok(!e.afterClick);
+ assert.ok(!f.calls.some(c=>c.startsWith('seat:')));
+});
+
+test('v0.8.1: a first seat click the site never confirms, with nothing selected, is retryable (no_ack)',async()=>{
+ const f=fixture(),click=f.driver.click;
+ f.driver.click=async(e,guard,before)=>{if(e.dataset?.seat){guard?.();before?.();f.calls.push('ignored:'+e.dataset.seat);return;}return click(e,guard,before);};
+ const t0=f.driver.now(),e=await runE(f).then(()=>null,x=>x);
+ assert.equal(e.code,'no_ack');assert.equal(e.retryable,true);assert.ok(!e.afterClick);
+ assert.ok(f.driver.now()-t0>=20000,'waited the full confirmation time, not 8 s');
+});
+
+test('v0.8.1: when an earlier seat is already selected, a missing confirmation still stops without retry',async()=>{
+ const f=fixture(),click=f.driver.click;let seats=0;
+ f.driver.click=async(e,guard,before)=>{if(e.dataset?.seat&&++seats===2){guard?.();before?.();return;}return click(e,guard,before);};
+ const e=await runE(f).then(()=>null,x=>x);
+ assert.equal(e.code,'not_ready');assert.equal(e.afterClick,true);assert.equal(e.retryable,false);
+});

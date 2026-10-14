@@ -1,5 +1,18 @@
 # Version history
 
+## 0.8.1 — Fixes from the first crowded live runs · 14 October 2026
+
+Found on the user's live runs (Dhaka → Cox's Bazar, 24 Oct, PARJOTAK EXPRESS (816), AC_S, 70+ users on the page).
+
+### Fixed
+- **Book Now redrawn before the click stopped the run.** The site redraws its train cards while its live counters update. v0.8.0's dispatch guard (F01) saw the replaced button and threw a plain error, which ended Auto Retry although no seat had been clicked. Book Now is now found again and clicked, up to 4 times; a card that keeps changing ends the attempt as retryable (`not_ready`). A control that disappears or is disabled at dispatch is coded `redraw`, retryable only before any seat click.
+- **A first seat the site never confirmed stopped the run with nothing selected.** On the crowded site a seat confirmation can take many seconds; the wait was 8 s. It is now 20 s. When the first seat is still not confirmed and no seat is selected anywhere on the site, the attempt is retryable (`no_ack`): nothing is held. After any seat has been selected, a missing confirmation still stops without retry or deselect, as before.
+- The "did not become ready" message now says how long the site was given.
+
+### Validation
+- 281 automated tests; the 3 new ones fail on 0.8.0. Chromium mock: specific train 2680 ms; two empty searches then seats 9453 ms (late-opening cards, fixed header).
+- Not yet run on the live site.
+
 ## 0.8.0 — Final upgrade: audit fixes, one seat, departure-time Auto, cleaner panel · 14 October 2026
 
 This release closes the 14 findings of the "RAR Rail Assist Pro v0.7.3 Final Upgrade Audit" (14 Oct 2026). It also carries over the reviewed work of the original repository's v0.6.0–v0.6.3, which started from this Pro source. Pro policies stay: the full seat count is the default, and specific-train Auto Retry is on unless the user turned it off.

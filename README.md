@@ -18,8 +18,8 @@
 | কী | Link |
 |---|---|
 | **সর্বশেষ extension (সরাসরি download)** | [**RAR-Rail-Assist-Pro-extension.zip**](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/latest/download/RAR-Rail-Assist-Pro-extension.zip) |
-| নির্দিষ্টভাবে v0.8.0 | [RAR-Rail-Assist-Pro-v0.8.0-extension.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.8.0/RAR-Rail-Assist-Pro-v0.8.0-extension.zip) |
-| আগের version (rollback) | [v0.7.3](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.3) · [v0.7.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.2) · [v0.7.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.1) · [v0.7.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.0) · [v0.6.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.1) · [v0.6.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.0) · [v0.5.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.5.2) |
+| নির্দিষ্টভাবে v0.8.1 | [RAR-Rail-Assist-Pro-v0.8.1-extension.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.8.1/RAR-Rail-Assist-Pro-v0.8.1-extension.zip) |
+| আগের version (rollback) | [v0.8.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.8.0) · [v0.7.3](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.3) · [v0.7.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.2) · [v0.7.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.1) · [v0.7.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.0) · [v0.6.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.1) · [v0.6.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.0) · [v0.5.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.5.2) |
 | সব release, release notes ও SHA-256 | [Releases page](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases) |
 | পুরো source code (ZIP) | [main branch ZIP](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/archive/refs/heads/main.zip). এখানে extension থাকে `extension/` folder-এ। |
 
@@ -34,7 +34,7 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 3. Chrome-এ `chrome://extensions`, অথবা Edge-এ `edge://extensions` খুলুন।
 4. **Developer mode** চালু করুন। Original RAR Rail Assist আর Pro একসাথে চালু রাখবেন না (একই tab-এ দুটো panel আসবে)।
 5. **Load unpacked** চাপুন এবং extract করা folder-টা বেছে নিন, যেটার ভেতরে `manifest.json` আছে।
-6. Railway-র tab Refresh করুন। Panel-এ **Pro · Smart family booking · 0.8.0** আর extension তালিকায় সবুজ train icon দেখলে install ঠিক হয়েছে।
+6. Railway-র tab Refresh করুন। Panel-এ **Pro · Smart family booking · 0.8.1** আর extension তালিকায় সবুজ train icon দেখলে install ঠিক হয়েছে।
 
 **আগের version থেকে update:** নতুন ZIP-এর সব file আগের extension folder-এ বসিয়ে দিন (replace)। তারপর `chrome://extensions`-এ RAR Rail Assist-এর **↻ Reload** চাপুন, আর Railway tab Refresh করুন। এভাবে আপনার saved পছন্দগুলো থেকে যায়।
 
@@ -43,6 +43,10 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 > Chrome Web Store-এর বাইরের extension Chrome সরাসরি `.crx` হিসেবে install করতে দেয় না, তাই এখানে "Load unpacked" পদ্ধতি। Developer mode-এর সতর্কবার্তা দেখালে সেটা স্বাভাবিক, উপেক্ষা করতে পারেন।
 
 ## ✨ কী কী করে
+
+**v0.8.1: ভিড়ের সময়ের দুটো fix**
+- সাইট BOOK NOW নতুন করে আঁকলে আর Run থামে না, বোতামটা আবার খুঁজে নেয়।
+- সাইট প্রথম সিট নিশ্চিত করতে দেরি করলে ২০ সেকেন্ড অপেক্ষা করে। তবুও না পেলে, আর কোনো সিট selected না থাকলে, Auto Retry চালিয়ে যায়।
 
 **v0.8.0: Final upgrade**
 - Audit-এর ১৪টি সমস্যা (F01–F14) ঠিক: click-এর ঠিক আগে যাচাই, বগি বদলের প্রমাণ, Stop-এর race, পুরো group-এর সারি, retry-এর সময়সীমা, ঘড়ির timeout ও মিল, checkout-এ ট্রেন/class/journey মেলানো ইত্যাদি।
@@ -125,7 +129,7 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 
 ## ✅ Validation status
 
-- **277টি automated test pass** করে Node 20, 22 আর 24-এ (LinkeDOM synthetic DOM)। এর মধ্যে আছে backup পছন্দ, বগির অগ্রাধিকার, সাইটের ঘড়ির হিসাব, shortcut, card দেখে "টিকিট নেই" বোঝা, tab লুকালে বিরতি, I AGREE opt-in, Auto Retry, M4/H1/L2 regression, 2+2 সিট বাছাই আর Arm checklist-এর test। প্রতিটা push-এ GitHub Actions এগুলো আবার চালায়।
+- **281টি automated test pass** করে Node 20, 22 আর 24-এ (LinkeDOM synthetic DOM)। এর মধ্যে আছে backup পছন্দ, বগির অগ্রাধিকার, সাইটের ঘড়ির হিসাব, shortcut, card দেখে "টিকিট নেই" বোঝা, tab লুকালে বিরতি, I AGREE opt-in, Auto Retry, M4/H1/L2 regression, 2+2 সিট বাছাই আর Arm checklist-এর test। প্রতিটা push-এ GitHub Actions এগুলো আবার চালায়।
 - `npm run check` চালায় JavaScript syntax, manifest, permission, host, release allowlist, icon-এর আকার আর version-এর মিলের check।
 - Chromium 141-এ একটা কাল্পনিক mock site-এ:
   - normal, stale-count আর ব্যস্ত page-এ পুরো flow চালানো হয়েছে।
@@ -154,7 +158,7 @@ extension/            Installable MV3 extension (Load unpacked this folder, or u
   assistant.js        Panel UI (shadow DOM), Run/Arm/Stop, Auto Retry, backups, coach priority, site clock for Arm, run timing line, shortcuts
   background.js       Service worker: single run lock, Arm navigation resume, timing/handoff store, keyboard commands
   timing.js           Measurement recorder and phase summary (instrumented time is NOT total extension time)
-tests/                277 Node tests (node:test + LinkeDOM fixtures)
+tests/                281 Node tests (node:test + LinkeDOM fixtures)
 scripts/              check.cjs · benchmark.cjs · package.py (source ZIP) · package_extension.py (release ZIP)
 practice/             Offline practice site that runs the same code on a fictional railway page
 docs/                 User guide, install guide, architecture, known issues, audit, release notes
@@ -169,7 +173,7 @@ Module আর data flow-এর বিস্তারিত: [docs/ARCHITECTURE.m
 
 ```bash
 npm ci                                  # dev dependency: linkedom (tests only)
-npm test                                # 277 tests
+npm test                                # 281 tests
 npm run check                           # syntax, manifest, permissions, allowlist, version match
 node scripts/benchmark.cjs              # synthetic DOM-read call counts (not live ms)
 python3 scripts/package_extension.py    # dist/RAR-Rail-Assist-Pro-v<version>-extension.zip + SHA256SUMS.txt
