@@ -25,8 +25,8 @@ INSTALL_NOTE = """RAR Rail Assist Pro {version} - Install / ইনস্টল
 
 1. এই ZIP-টি সম্পূর্ণ Extract All করুন এবং folder-টি একটি স্থায়ী জায়গায় রাখুন (পরে মুছবেন না)।
 2. Chrome-এ chrome://extensions অথবা Edge-এ edge://extensions খুলুন।
-3. Developer mode চালু করুন। পুরোনো RAR Rail Assist Pro folder থাকলে নতুন file দিয়ে replace করে Reload করুন।
-   Original RAR Rail Assist ও Pro একসাথে চালু রাখবেন না: একই tab-এ দুটি panel হবে।
+3. Developer mode চালু করুন। আগে থেকে Pro থাকলে: নতুন file আগের Pro folder-এ replace → ↻ Reload → tab Refresh (Remove নয়)।
+   প্রথমবার Pro: Original RAR Rail Assist বন্ধ করুন (দুটি একসাথে চালু থাকলে একই tab-এ দুটি panel হবে); settings নিজে থেকে আসে না।
 4. "Load unpacked" চাপুন এবং এই folder-টি বেছে নিন (যেখানে manifest.json আছে)।
 5. Railway tab Refresh করুন; panel-এ "Pro · Smart family booking · {version}" দেখুন।
 

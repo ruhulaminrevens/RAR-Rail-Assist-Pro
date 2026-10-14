@@ -17,6 +17,10 @@ function safeExpected(value){
   let trip=null;if(value.trip){const t=value.trip;if(!['from','to','date','className'].every(k=>typeof t[k]==='string'&&t[k].length>0&&t[k].length<100)||!/^\d{4}-\d{2}-\d{2}$/.test(t.date))return null;trip={from:t.from,to:t.to,date:t.date,className:t.className};}
   return {seats,targetCount,requestedCount,coach:String(value.coach||'').slice(0,24),...(trainId?{trainId}:{}),...(className?{className}:{}),...(trip?{trip}:{})};
 }
+// At most HISTORY_LIMIT segments are kept, the checkout handoff included (it is always the newest); older attempt
+// segments are dropped and counted in `truncated`, so the export's "limit" and "truncated" always describe what is kept.
+const HISTORY_LIMIT=8;
+function capHistory(rec){if(rec.segments.length>HISTORY_LIMIT){rec.truncated=(rec.truncated||0)+rec.segments.length-HISTORY_LIMIT;rec.segments=rec.segments.slice(-HISTORY_LIMIT);}}
 // All timing mutations use the SAME background queue. No page-side read/modify/write.
 async function timingMessage(message,sender,lock){
   const key=timingKey(sender.tab.id),storage=chrome.storage.session;
@@ -24,7 +28,7 @@ async function timingMessage(message,sender,lock){
   const origin=new URL(sender.url).origin,now=Date.now();
   const owns=rec&&rec.token===message.token&&rec.origin===origin;
   const active=lock&&lock.tabId===sender.tab.id&&lock.token===message.token&&lock.until>now;
-  if(message.type==='timing_export')return {ok:true,segments:rec?.origin===origin?rec.segments:[],status:rec?.status||'unavailable',truncated:rec?.origin===origin?rec.truncated||0:0};
+  if(message.type==='timing_export')return {ok:true,segments:rec?.origin===origin?rec.segments:[],status:rec?.status||'unavailable',truncated:rec?.origin===origin?rec.truncated||0:0,limit:HISTORY_LIMIT};
   if(message.type==='timing_save'){
     const x=message.snapshot;
     if(!x?.segment?.id||JSON.stringify(x).length>200000)return {ok:false};
@@ -33,8 +37,7 @@ async function timingMessage(message,sender,lock){
     const id=x.segment.id,at=rec.segments.findIndex(v=>v.segment.id===id);
     if(at<0)rec.segments.push(x);
     else if((x.revision||0)>=(rec.segments[at].revision||0))rec.segments[at]=x;
-    // Preserve the handoff even if a long run has many page segments.
-    if(rec.segments.length>8){rec.truncated=(rec.truncated||0)+rec.segments.length-8;rec.segments=rec.segments.slice(-8);}
+    capHistory(rec);
   }else if(message.type==='timing_prepare'){
     const senderPath=new URL(sender.url).pathname;
     const inPlace=message.path==='/booking/train/search'&&rec?.sourceDoc&&rec.sourceDoc===sender.documentId&&
@@ -47,7 +50,7 @@ async function timingMessage(message,sender,lock){
       const at=rec.segments.findIndex(v=>v.segment.id===x.segment.id);
       if(at<0)rec.segments.push(x);
       else if((x.revision||0)>=(rec.segments[at].revision||0))rec.segments[at]=x;
-      if(rec.segments.length>8){rec.truncated=(rec.truncated||0)+rec.segments.length-8;rec.segments=rec.segments.slice(-8);}
+      capHistory(rec);
     }
     const expected=safeExpected(message.expected);if(message.expected&&!expected)return {ok:false};
     rec.sourceDoc=sender.documentId||null;
@@ -86,7 +89,7 @@ async function timingMessage(message,sender,lock){
       marks:[{name:'continue_dispatched_at',at:rec.pending.dispatched-rec.pending.landing.wall,wall:rec.pending.dispatched},
         {name:'handoff_observed_at',at:0,wall:rec.pending.landing.wall}],waits:[],
       summary:{dispatch_to_checkout_ms:rec.pending.landing.wall-rec.pending.dispatched,note:'wall clock; includes network and page load'}});
-    rec.status='handoff';delete rec.pending;
+    rec.status='handoff';delete rec.pending;capHistory(rec);
   }
   await storage.set({[key]:rec});
   return {ok:true,claimed:rec.status==='handoff',expected:rec.expected||null};

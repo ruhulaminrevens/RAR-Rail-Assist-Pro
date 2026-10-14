@@ -77,17 +77,18 @@ test('v0.8.1: a Book Now that keeps changing ends the attempt as retryable, with
  assert.ok(!f.calls.some(c=>c.startsWith('seat:')));
 });
 
-test('v0.8.1: a first seat click the site never confirms, with nothing selected, is retryable (no_ack)',async()=>{
+test('v0.8.2 (audit F01): a first seat click the site never confirms stops for the user, even with nothing selected',async()=>{
  const f=fixture(),click=f.driver.click;
  f.driver.click=async(e,guard,before)=>{if(e.dataset?.seat){guard?.();before?.();f.calls.push('ignored:'+e.dataset.seat);return;}return click(e,guard,before);};
  const t0=f.driver.now(),e=await runE(f).then(()=>null,x=>x);
- assert.equal(e.code,'no_ack');assert.equal(e.retryable,true);assert.ok(!e.afterClick);
+ assert.equal(e.code,'ack_unknown');assert.equal(e.retryable,false);assert.equal(e.afterClick,true);
+ assert.match(e.message,/Seat Details-এ এখনো কোনো সিট নেই/);
  assert.ok(f.driver.now()-t0>=20000,'waited the full confirmation time, not 8 s');
 });
 
-test('v0.8.1: when an earlier seat is already selected, a missing confirmation still stops without retry',async()=>{
+test('when an earlier seat is already selected, a missing confirmation still stops without retry',async()=>{
  const f=fixture(),click=f.driver.click;let seats=0;
  f.driver.click=async(e,guard,before)=>{if(e.dataset?.seat&&++seats===2){guard?.();before?.();return;}return click(e,guard,before);};
  const e=await runE(f).then(()=>null,x=>x);
- assert.equal(e.code,'not_ready');assert.equal(e.afterClick,true);assert.equal(e.retryable,false);
+ assert.equal(e.code,'ack_unknown');assert.equal(e.afterClick,true);assert.equal(e.retryable,false);assert.match(e.message,/Seat Details-এ আছে: GA-1/);
 });

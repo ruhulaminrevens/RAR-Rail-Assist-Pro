@@ -29,9 +29,9 @@ Folder খুললে ভেতরে `manifest.json`, `assistant.js`, `backgro
 
 1. Address bar-এ `chrome://extensions` লিখে Enter দিন।
 2. ডান দিকের উপরে **Developer mode** চালু করুন।
-3. আগের কোনো RAR Rail Assist থাকলে **Remove** করুন।
+3. **প্রথমবার Pro:** Original RAR Rail Assist থাকলে সেটা বন্ধ (toggle off) করুন; দুটো একসাথে চালু রাখবেন না। Original-এর settings Pro-তে নিজে থেকে আসে না, Pro-তে পছন্দগুলো আবার দিন। **আগে থেকে Pro থাকলে** এই অংশ নয়, নিচের "Update" দেখুন; Remove করবেন না।
 4. **Load unpacked** চাপুন, তারপর ধাপ ২-এর folder-টা বেছে নিন (যেটার ভেতরে `manifest.json` আছে)।
-5. তালিকায় সবুজ train icon-সহ **RAR Rail Assist** আর তার version (যেমন 0.8.1) দেখা যাবে। চাইলে puzzle (🧩) icon থেকে pin করে রাখুন।
+5. তালিকায় সবুজ train icon-সহ **RAR Rail Assist** আর তার version (যেমন 0.8.2) দেখা যাবে। চাইলে puzzle (🧩) icon থেকে pin করে রাখুন।
 
 ## ৪. Edge-এ install
 
@@ -42,7 +42,7 @@ Folder খুললে ভেতরে `manifest.json`, `assistant.js`, `backgro
 ## ৫. ঠিকমতো install হলো কিনা দেখা
 
 1. `https://eticket.railway.gov.bd`-এ যান। আগে থেকে খোলা থাকলে tab Refresh করুন।
-2. ডান দিকের উপরে সবুজ panel আসবে, তাতে লেখা থাকবে **Pro · Smart family booking · 0.8.1** (অথবা আপনার install করা version)।
+2. ডান দিকের উপরে সবুজ panel আসবে, তাতে লেখা থাকবে **Pro · Smart family booking · 0.8.2** (অথবা আপনার install করা version)।
 3. Toolbar-এর extension icon চাপলে, বা **Alt+Shift+H** দিলে, panel দেখানো বা লুকানো যায়।
 
 ## Keyboard shortcut
@@ -57,12 +57,12 @@ Chrome-এ `chrome://extensions/shortcuts` (Edge-এ `edge://extensions/shortcut
 
 ## Update (নতুন version এলে)
 
-**সহজ পথ (পছন্দগুলো থেকে যায়):**
+**একই Pro-র update — সাধারণ পথ (পছন্দগুলো থেকে যায়):**
 1. নতুন ZIP-এর সব file আপনার **আগের extension folder-এ** বসিয়ে দিন। Windows জিজ্ঞেস করলে "Replace" দিন।
 2. `chrome://extensions`-এ RAR Rail Assist card-এর **↻ Reload** চাপুন।
 3. Railway tab Refresh করুন। Panel-এ নতুন version দেখা যাবে।
 
-**নতুন folder-এ রাখতে চাইলে:**
+**নতুন folder-এ রাখতে চাইলে (সাধারণ update-এ দরকার নেই):**
 1. নতুন ZIP **আলাদা নতুন folder-এ** extract করুন।
 2. `chrome://extensions`-এ পুরোনো RAR Rail Assist **Remove** করুন।
 3. **Load unpacked** দিয়ে নতুন folder বেছে নিন, তারপর Railway tab Refresh করুন।

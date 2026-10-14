@@ -1,5 +1,24 @@
 # Version history
 
+## 0.8.2 — Final release hardening (v0.8.1 release audit F01–F08) · 14 October 2026
+
+Source: "RAR Rail Assist Pro v0.8.1 — Final Release Readiness Audit" (14 Oct 2026, commit e6878fe): 2 High, 4 Medium, 2 Low.
+
+### Fixed
+- **F01 (High) · a sent seat click that was never confirmed is never retried.** 0.8.1 retried (fresh Search) when the first seat was not confirmed within 20 s and the page showed nothing selected, including when the map or the Seat Details table could not be read. An empty or unreadable page is not proof that the request failed; the site can still give the seat. Now any unconfirmed seat click stops with no further click and no new Search, as **আপনার ধাপ** (amber), and says what the page showed: Seat Details known empty, known with seats, or unreadable, and whether the seat now shows Booked/In Progress. Before any seat click, retries are unchanged. New adapter reader `selectionEvidence()` separates "known" from "unknown"; a missing table is never "nothing selected".
+- **F02 (High) · Book Now redraw through the real panel driver.** The driver rejected a Book Now detached before its first check with a generic, non-retryable error ("The website control is not ready."), so the run stopped. Detached or disabled controls at any driver check, including during the uncover wait, are now coded `redraw`. Book Now, the train title and seat buttons are found again (up to 4 times) before anything is dispatched for them; a control that keeps changing ends the attempt as a no-click retry. A connected control that is covered is still never clicked through.
+- **F03 (Medium) · map stability.** The stability check compared positions but not sizes, waited out the full window when only availability changed, and then selected from a map whose layout never settled. Layout (coach, seat identities, relative x/y/w/h) and availability are now separate: availability changes no longer restart the clock; layout or size changes, and seats still without a readable state, do. A layout that does not settle in time is a no-click, retryable failure. Timing records `layout_stable` / `layout_unstable` with layout and availability change counts.
+- **F04 (Medium) · evidence.** A card rejection is recorded as `class_rejected` (train, class, stage, reason, online/total, Book Now present/ready, requested, minimum) before any reload; every ended attempt records `run_error` (code, retryable, seat dispatched, Continue dispatched, message up to 600 characters). During Auto Retry the expanded panel keeps the whole reason (every train or choice); the collapsed bar shows the attempt, countdown, train or slot, class and seat count.
+- **F05 (Medium) · panel refresh.** Page changes restarted a 250 ms timer each time, so a page that kept changing could keep the panel from refreshing (new trains did not appear). Refresh is now bounded: at most one scan per 250 ms, never postponed; text changes are observed too.
+- **F06 (Low) · timing history.** The checkout handoff was appended after the 8-segment cap, giving 9 segments with `truncated: 0`. The cap now runs after the handoff too (the handoff is kept as the newest), and the export states its limit and whether the handoff is included.
+- **F07 (Medium) · source package.** The full-source archive now contains SECURITY.md, the install, user, architecture, known-issues and releasing guides, the audit summary and all release notes, and is named `RAR-Rail-Assist-Pro-v<version>-source.zip`. `npm run check` verifies that every relative link in packaged Markdown and HTML points at a packaged file (41 links).
+- **F08 (Low) · documentation.** Retry rules, live-validation status, update instructions (same-Pro update vs. Original → Pro), START_HERE (1 seat, departure-time Auto) and the clock wording now match the code. The site-clock estimate comes from the site's HTTP `Date` header; it is not a guarantee about the booking server's own release clock.
+
+### Validation
+- 297 automated tests; the 16 new release-audit regressions in `tests/audit-v081.test.cjs` include real-panel-driver cases (Book Now redraw before the driver, during the uncover wait, endless redraw; unconfirmed seat with Auto Retry ON and a late confirmation). 14 of them fail on 0.8.1; 2 retained-behaviour cases pass on both.
+- Real Chromium, fictional mock: a seat click the site never answers stops as the user's step with 1 search load (0.8.1: a reload after 20 s, 2 loads); a 4 s seat confirmation still completes (10.5 s to checkout); class boxes redrawn every 40–60 ms still complete (2.7 s; 6.5 s after an empty search, fixed header, shut cards); busy departure-slot map 4.4 s.
+- Not run on the live site yet.
+
 ## 0.8.1 — Fixes from the first crowded live runs · 14 October 2026
 
 Found on the user's live runs (Dhaka → Cox's Bazar, 24 Oct, PARJOTAK EXPRESS (816), AC_S, 70+ users on the page).

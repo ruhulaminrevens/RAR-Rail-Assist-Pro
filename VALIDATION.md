@@ -1,11 +1,19 @@
 # Validation
 
+## v0.8.2 — 14 October 2026
+
+- **Release audit of v0.8.1 (F01–F08):** 16 regressions in `tests/audit-v081.test.cjs`; 14 fail on 0.8.1, 2 retained-behaviour cases pass on both. Real-panel-driver cases: Book Now redrawn before the driver, during the uncover wait, endlessly; an unconfirmed seat with Auto Retry ON and a late confirmation (no reload).
+- **Tests:** 297 pass. `npm run check`: 71 release files, 41 relative document links.
+- **Chromium, fictional mock (unpacked):** unconfirmed seat click → "আপনার ধাপ", 1 search load (0.8.1 on the same mock: reload after 20 s, 2 loads); 4 s seat confirmation → checkout 10.5 s; class boxes redrawn every 60 ms → checkout 2.7 s; every 40 ms with fixed header, shut cards and an empty first search → 6.5 s; busy departure-slot map → 4.4 s; fixed header + shut cards → 3.1 s.
+- **Live evidence for v0.8.1 (user's own run, reported in the release audit):** timing export (4): Pro 0.8.1, attempt 54, GHA-11 and GHA-10 confirmed, Continue, checkout handoff. Evidence level: seats selected, Continue dispatched, checkout observed; not ticket issue or payment.
+- **Not run live:** v0.8.2 itself.
+
 ## v0.8.1 — 14 October 2026
 
 - **Live evidence (user screenshots, v0.8.0, Dhaka → Cox's Bazar, 816 AC_S, 70+ users):** "Book Now changed before dispatch" ended Auto Retry at attempt 2 (train and class 2.3 s, no seat clicked); "Seat GHA-11 did not become ready" ended it at attempt 3 (train and class 1.8 s, seat map 6.2 s, total 8.0 s) with no seat selected on the site; "Seat map did not become ready" after the site's own Book Now spinner (retried, as designed).
 - **Tests:** 281 pass; the 3 new regressions fail on 0.8.0.
 - **Chromium mock:** specific train 2680 ms; late cards + fixed header + two empty searches 9453 ms.
-- **Not run live yet.**
+- **Not run live yet at release time.** A later successful v0.8.1 live run is recorded under v0.8.2.
 
 ## v0.8.0 — 14 October 2026
 

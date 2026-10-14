@@ -1,4 +1,4 @@
-# Architecture — RAR Rail Assist Pro v0.8.1
+# Architecture — RAR Rail Assist Pro v0.8.2
 
 A Manifest V3 extension with no build step. The five content scripts are injected in this order on the two official hosts
 (`document_idle`, top frame only): `timing.js → core.js → site-adapter.js → engine.js → assistant.js`. A service worker
@@ -35,7 +35,8 @@ Run / Arm (panel)
            choose group: full count first, else the largest authorised fallback; never split coaches
            for each seat: fresh parse → still available + whole group valid (pair, rows) → scroll/centre → guard runs at
              the moment of dispatch (journey, train/class, coach, selected IDs, group, node identity, blockers) → click
-             → wait until the site shows it selected
+             → wait until the site shows it selected (up to 20 s); not confirmed → stop as the user's step
+               (ack_unknown: never retried; Seat Details known empty / known with seats / unreadable is reported)
            verify final selection → timing_prepare (+ expected seats) while waiting for Continue to enable
            verify again → beforeContinueClick → click Continue Purchase → timing_dispatch
   └─ finish(): run status, timing save, release lock
@@ -93,4 +94,4 @@ Every message is accepted only from the two allowed HTTPS hosts and only with a 
 ## Known design limitations
 
 See [KNOWN_ISSUES.md](KNOWN_ISSUES.md). v0.6.0 fixes the v0.5.2 issues M4, H1, L1 and L2; v0.6.1 fixes the live-site
-issues N1–N7; v0.7.0 fixes N8 and I1; v0.7.1 fixes N9; v0.7.2 fixes N10; v0.7.3 fixes N11; v0.8.0 fixes the final-audit findings F01–F14; v0.8.1 re-finds a redrawn Book Now and retries an unconfirmed first seat when nothing is selected. The coach order and stability windows still need live-site timing data from real seat-map runs.
+issues N1–N7; v0.7.0 fixes N8 and I1; v0.7.1 fixes N9; v0.7.2 fixes N10; v0.7.3 fixes N11; v0.8.0 fixes the final-audit findings F01–F14; v0.8.1 re-finds a redrawn Book Now; v0.8.2 fixes the release-audit findings F01–F08 (an unconfirmed seat click is never retried; redraw recovery covers the real driver; layout-only map stability). The coach order and stability windows still need live-site timing data from real seat-map runs.

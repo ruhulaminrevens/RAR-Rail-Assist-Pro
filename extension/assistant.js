@@ -4,7 +4,7 @@
   const bootMs=globalThis.performance?.now?.()??0; // ms since this page's navigation started
   const loc=location.protocol==='file:'&&globalThis.RRPractice?.location?globalThis.RRPractice.location:location;
   const C=globalThis.RRCore,A=globalThis.RRAdapter,adapter=A.create({document,location:loc});
-  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.8.1';
+  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.8.2';
   const key=`rarRailAuto2:${loc.hostname}`,stored=(await chrome.storage.local.get(key))[key]||{};
   // The disclaimer opt-in is one decision for both official hosts (same railway e-ticket terms), unlike per-host preferences.
   const AGREE_KEY='rarRailAgree',agreeShared=(await chrome.storage.local.get(AGREE_KEY))[AGREE_KEY];
@@ -422,7 +422,7 @@
     return `\nসময়: ${p.boot_ms!==null?`পেজ লোড ${sec(p.boot_ms)} · `:''}${parts.length?parts.join(' · ')+' · ':''}মোট ${sec(p.total_ms)}${p.choices_checked>1?` · ${p.choices_checked}টি ${slotMode()?'ট্রেন':'পছন্দ'} দেখা হয়েছে`:''}`;
   }
   const retrySummary=r=>r&&r.attempt>1?`\nAuto Retry: ${r.attempt}টি চেষ্টা, ${Math.max(1,Math.round((Date.now()-r.startedAt)/1000))} সেকেন্ডে।`:'';
-  async function finish(message,error=false,cancelled=false){
+  async function finish(message,error=false,cancelled=false,phase=null){
     if(finishing)return;
     finishing=true;++epoch;busy=false;pending=false;paused=null;retryPlan=null;cleanup();clearPreview();
     for(const wake of [...waitCancels])wake();
@@ -432,7 +432,7 @@
     }
     message+=timingLine(r)+retrySummary(activeRetry);activeRetry=null;$('retryInfo').hidden=true;
     const outcome=cancelled?'cancelled':error?'error':'completed';
-    currentPhase=cancelled?'cancelled':error?'error':currentPhase==='continue_dispatched'?'continue_dispatched':'completed';
+    currentPhase=phase||(cancelled?'cancelled':error?'error':currentPhase==='continue_dispatched'?'continue_dispatched':'completed');
     lastRunResult={message,error,phase:currentPhase,outcome,finishedAt:Date.now()};
     info(message,error,currentPhase);render();
     if(error&&!cancelled)alertUser('error');else if(!error&&!cancelled)alertUser('success');
@@ -447,9 +447,14 @@
   }
   // No heartbeat while a page change is in flight: the old page would otherwise renew the lock with a short lease.
   function keepLease(runEpoch){heartbeat=setInterval(async()=>{if(runEpoch!==epoch||!busy||navigating||continueSent)return;const r=await send({type:'heartbeat',token}).catch(()=>null);if(runEpoch===epoch&&!navigating&&!continueSent&&!r?.ok)finish(r?.reason||'Run lock হারিয়েছে। আবার সাইট দেখুন।',true);},8000);}
+  /* 'redraw': the control the engine found is gone or switched off before the click was sent (the site redraws its
+     cards while its live counters update). The engine finds it again; before any seat click it is retryable. A control
+     that is still there but covered is never treated as a redraw and never clicked through. */
+  const redrawn=what=>Object.assign(new Error(what),{code:'redraw'});
   async function click(e,runEpoch,guard,beforeDispatch){
     check(runEpoch);const b=adapter.blocker();if(b)throw new Error(b.message);
-    if(!e?.isConnected||e.disabled||e.getAttribute('aria-disabled')==='true')throw new Error('The website control is not ready.');
+    if(!e?.isConnected)throw redrawn('The website control was redrawn before the click.');
+    if(e.disabled||e.getAttribute('aria-disabled')==='true')throw redrawn('The website control is not ready.');
     if(C.isProtectedAction(adapter.text(e)))throw new Error('এই ধাপ সাইটে নিজে সম্পূর্ণ করুন।');
     const center=()=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
     let top=null;
@@ -464,13 +469,16 @@
          for a moment: wait up to 1.5 s, re-centring as the layout moves. A real modal or notice still covers it then. */
     let free=hit();
     for(const end=Date.now()+1500;!free&&Date.now()<end;){
+      if(!e.isConnected)throw redrawn('The website control was redrawn while it was being uncovered.');
       center();free=hit();if(free)break;
-      await new Promise(r=>setTimeout(r,100));check(runEpoch);free=hit();
+      await new Promise(r=>setTimeout(r,100));check(runEpoch);
+      if(!e.isConnected)throw redrawn('The website control was redrawn while it was being uncovered.');
+      free=hit();
     }
     if(!free){const what=top?`${top.tagName.toLowerCase()}${top.className&&typeof top.className==='string'?'.'+top.className.trim().split(/\s+/).slice(0,2).join('.'):''}`:'কিছু নেই (control-টি দেখা যাচ্ছে না)';
       throw new Error(`Railway control-টি অন্য site element দিয়ে ঢাকা বা inactive (উপরে: ${what.slice(0,60)})। Notice/modal বন্ধ করে আবার Run দিন।`);}
     check(runEpoch);const latestBlocker=adapter.blocker();if(latestBlocker)throw new Error(latestBlocker.message);
-    if(!e.isConnected||e.disabled||e.getAttribute('aria-disabled')==='true')throw Object.assign(new Error('The website control changed before dispatch.'),{code:'redraw'}); // retryable only before any seat click
+    if(!e.isConnected||e.disabled||e.getAttribute('aria-disabled')==='true')throw redrawn('The website control changed before dispatch.'); // retryable only before any seat click
     guard?.();check(runEpoch);beforeDispatch?.();e.click();
   }
   function showRetry(r,extra=''){
@@ -495,18 +503,21 @@
         await scheduleRetry(plan,e,runEpoch);return;
       }
     }
-    finish(e.message,true);
+    // A sent seat click the site never confirmed is the user's step (amber), not a failure to retry.
+    finish(e.message,true,false,e.code==='ack_unknown'?'needs_user':null);
   }
   async function scheduleRetry(plan,e,runEpoch,delay=plan.retry.every){
     if(recorder){recorder.mark('attempt_ended',{outcome:'retry',code:e.code||null});await saveTiming(token,recorder);}
     if(runEpoch!==epoch||!busy)return;
     const r=plan.retry,next={...plan,refreshAtStart:true,retry:{...r,attempt:r.attempt+1}};
     activeRetry=r;retryPlan=plan;const at=Date.now()+delay;
-    const reason=String(e.message||'').split('\n')[0].split(/(?<=[।.])\s/)[0].slice(0,120);
+    // The expanded panel keeps the whole reason (every train/choice line); the mini bar names what is being looked for.
+    const reason=String(e.message||'').trim().slice(0,700);
+    const looking=`${plan.trainId?`ট্রেন ${plan.trainId}`:A.timeSlot(plan.timeSlot)?.label||'Auto'} · ${plan.className} · ${plan.count}টি`;
     const took=timingLine(recorder).replace('\nসময়:','\nএই চেষ্টার সময়:');
     info(`${reason}${took}\nএকটু পরে fresh Search করে আবার খুঁজবে। থামাতে Stop বা Esc চাপুন।`,false,'retry_wait');
     const tick=()=>{if(runEpoch!==epoch)return;const left=Math.max(0,at-Date.now());
-      showRetry(r,` · পরের চেষ্টা ${Math.ceil(left/1000)}s`);$('miniText').textContent=`↻ চেষ্টা #${r.attempt} · ${Math.ceil(left/1000)}s`;
+      showRetry(r,` · পরের চেষ্টা ${Math.ceil(left/1000)}s`);$('miniText').textContent=`↻ #${r.attempt} · ${Math.ceil(left/1000)}s · ${looking}`;
       if(left<=0){retryTimer=null;retryPlan=null;execute(next,runEpoch).catch(err=>onRunError(err,next,runEpoch));return;}
       retryTimer=setTimeout(tick,Math.min(250,left));};
     tick();
@@ -629,7 +640,7 @@
   $('timing').onclick=async()=>{try{
     const r=await timingSend({type:'timing_export'});
     if(!r.segments?.length){info('এই tab-এ timing record নেই। Practice mode-এও flow দেখা যায়।',true);return;}
-    const data=globalThis.RRTiming.stitch(r.segments);data.status=r.status;data.history={retained:r.segments.length,truncated:r.truncated||0,limit:8};
+    const data=globalThis.RRTiming.stitch(r.segments);data.status=r.status;data.history={retained:r.segments.length,truncated:r.truncated||0,limit:r.limit||8,includes_handoff:r.segments.some(s=>s.segment?.id==='handoff')};
     const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
     const a=document.createElement('a');a.href=url;a.download='RAR_Rail_Assist_Timing.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     info(`Timing saved (${r.status}): ${data.totals.instrumented_total_ms} ms instrumented processing। এটা মোট extension time নয়।`);
@@ -656,9 +667,12 @@
     else if(m.command==='stop-run'&&(busy||pending))finish('Stopped (keyboard shortcut)। Selected সিট থাকলে সাইটে দেখে পরের ধাপ নিন।',false,true);
   });
   document.addEventListener('click',e=>{const button=e.target.closest?.('button.book-now-btn');if(!button)return;for(const t of adapter.trains())if(t.card.contains(button))for(const label of t.card.querySelectorAll('span.seat-class-name')){const name=A.norm(label.textContent),section=attempt(()=>adapter.classSection(t.id,name));if(section?.button===button)openClasses.set(t.id,name);}},true);
-  const queueScan=()=>{if(retired)return;clearTimeout(scanTimer);scanTimer=setTimeout(scan,250);};
+  /* Bounded refresh: while one is pending, further page changes only mark the panel dirty. The site's live counters
+     change the page several times a second, and a timer that restarted on every change could postpone the refresh
+     for as long as they kept changing (new trains or classes would not appear). At most one scan per 250 ms. */
+  const queueScan=()=>{if(retired||scanTimer)return;scanTimer=setTimeout(()=>{scanTimer=null;scan();},250);};
   // Watch the whole body: the site may render results, maps or dialogs outside <main>, or replace <main>.
-  pageObserver=new MutationObserver(queueScan);pageObserver.observe(document.body||document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','disabled','selected']});
+  pageObserver=new MutationObserver(queueScan);pageObserver.observe(document.body||document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','disabled','selected']});
   if(cfg.minRule==='full-v061'&&stored.minRule!=='full-v061')persist().catch(()=>{}); // remember the one-time move to the full count
   document.addEventListener('input',queueScan);document.addEventListener('change',queueScan);addEventListener('popstate',queueScan);scan();
   loadShortcuts();

@@ -13,6 +13,16 @@ const iconRefs=[...Object.entries(manifest.icons||{}),...Object.entries(manifest
 assert.ok(['16','32','48','128'].every(k=>manifest.icons?.[k]),'manifest icons 16/32/48/128 are required');
 for(const [size,file] of iconRefs){assert.ok(files.includes('extension/'+file),file);const png=fs.readFileSync(path.join(root,'extension',file));
   assert.equal(png.subarray(1,4).toString('latin1'),'PNG',file);assert.equal(png.readUInt32BE(16),Number(size),file);assert.equal(png.readUInt32BE(20),Number(size),file);}
+// Every relative link in a packaged Markdown or HTML file must point at a file that is itself in the package, so the
+// extracted source archive has no broken links (anchors are ignored; absolute URLs are not checked).
+const packaged=new Set(files);let links=0;
+for(const file of files.filter(f=>/\.(md|html)$/.test(f))){
+  const text=fs.readFileSync(path.join(root,file),'utf8');
+  const refs=file.endsWith('.md')?[...text.matchAll(/\]\(([^)\s]+)\)/g)].map(m=>m[1]):[...text.matchAll(/(?:src|href)=["']([^"']+)["']/g)].map(m=>m[1]);
+  for(const raw of refs){if(/^[a-z][a-z0-9+.-]*:/i.test(raw)||raw.startsWith('#'))continue;const ref=decodeURI(raw.split('#')[0]);if(!ref)continue;
+    const target=path.posix.normalize(path.posix.join(path.posix.dirname(file),ref));links++;
+    assert.ok(packaged.has(target),`${file} links to ${raw}, which is not in the release package`);}
+}
 const fallback=fs.readFileSync(path.join(root,'extension/assistant.js'),'utf8').match(/getManifest\?\.\(\)\.version;\}catch\{return null;\}\}\)\(\)\|\|'([^']+)'/);
 assert.ok(fallback&&fallback[1]===manifest.version,'assistant.js fallback version must equal manifest version');
-console.log(`Checked ${files.length} release files: JavaScript syntax, manifest, resources and archive allowlist.`);
+console.log(`Checked ${files.length} release files: JavaScript syntax, manifest, resources, ${links} relative document links and archive allowlist.`);

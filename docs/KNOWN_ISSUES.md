@@ -4,6 +4,26 @@ Sources: the independent audit of v0.5.2 (13 October 2026, report V2; summary an
 and the live-site runs of v0.6.0, v0.6.1 and v0.7.0 (13 October 2026). None of these ever caused a wrong seat click or
 touched payment.
 
+## Release audit of v0.8.1 (14 October 2026), fixed in v0.8.2
+
+Source: "RAR Rail Assist Pro v0.8.1 — Final Release Readiness Audit" (commit e6878fe; 10 offline probes). No wrong live
+click, duplicate hold or account problem was observed; these are code paths the probes exposed.
+
+| ID | Severity | Problem in v0.8.1 | v0.8.2 |
+|---|---|---|---|
+| F01 | High | After the first seat click was sent, an unconfirmed seat with an empty or unreadable page was retried with a fresh Search (`no_ack`). | **Fixed.** Never retried; stops as the user's step and reports known-empty / known / unreadable Seat Details. |
+| F02 | High | Book Now detached before the panel driver's first check gave a generic terminal error; Auto Retry did not run. | **Fixed.** Coded `redraw` at every driver check; Book Now, title and seats are found again; endless redraw is a no-click retry. |
+| F03 | Medium | Stability ignored seat sizes, waited the full window on availability-only changes, and selected after an unsettled layout. | **Fixed.** Layout (ids, x/y/w/h) separate from availability; unsettled layout is a no-click retry. |
+| F04 | Medium | A card rejection's counts and reason were not in the export; retry reasons were cut to one sentence. | **Fixed.** `class_rejected`, `run_error`; full reason on the panel; context on the mini bar. |
+| F05 | Medium | Continuous page changes postponed the panel refresh indefinitely. | **Fixed.** Bounded: one scan per 250 ms at most, never postponed. |
+| F06 | Low | 8 attempts + handoff kept 9 segments with `truncated: 0`. | **Fixed.** Cap after the handoff too; limit stated in the export. |
+| F07 | Medium | The full-source archive lacked SECURITY.md, the guides and release notes; README links broke. | **Fixed.** Packaged; `npm run check` verifies relative links. |
+| F08 | Low | Docs disagreed with the retry rule, live status, update steps and clock scope. | **Fixed.** Aligned. |
+
+### Still to observe live (v0.8.2)
+- The user's step after an unconfirmed seat click: how often the live site confirms late, and what it shows then.
+- Departure-time Auto and one seat with real clicks.
+
 ## Final upgrade audit of v0.7.3 (14 October 2026), fixed in v0.8.0
 
 Source: "RAR Rail Assist Pro v0.7.3 Final Upgrade Audit" (code review of commit fe77521). None of these was seen to
@@ -126,7 +146,8 @@ wake source, and where the site renders the map.
 The site's `Date` header has one-second resolution. The estimate narrows the offset by combining 6 readings; on the live
 site it was ±0.3 s. Since v0.8.0 Arm fires when the earliest possible site time has reached the release, so it never
 starts the Search inside the uncertainty before the release second (an early Search shows 0 tickets and costs a whole
-retry pause). On the mock, with the site 7 s ahead of or 4 s behind the PC, Arm fired 160 ms and 76 ms after the site's
+retry pause). This is measured from the site's HTTP `Date` header; it is not a guarantee about the booking server's own
+release clock. On the mock, with the site 7 s ahead of or 4 s behind the PC, Arm fired 160 ms and 76 ms after the site's
 release second (v0.7.3's midpoint rule: 29 ms early in the second case). If the readings fail or disagree, the checklist
 says so and Arm uses the PC clock.
 

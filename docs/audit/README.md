@@ -2,7 +2,7 @@
 
 > **v0.6.0 status:** M4, H1, M1, M2, L1, L2 and L3 are fixed, and M3 is mitigated. See [../KNOWN_ISSUES.md](../KNOWN_ISSUES.md).
 
-Full report (Bangla, 10 pages): **[RAR_Rail_Assist_v0.5.2_Audit_Report_V2.pdf](RAR_Rail_Assist_v0.5.2_Audit_Report_V2.pdf)**.
+Full report (Bangla, 10 pages): **[RAR_Rail_Assist_v0.5.2_Audit_Report_V2.pdf](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/blob/main/docs/audit/RAR_Rail_Assist_v0.5.2_Audit_Report_V2.pdf)**.
 V2 adds finding M4, which an independent review of the V1 evidence found. It also corrects the browser-QA claim from
 "pass" to "functional pass with a status/lock race".
 

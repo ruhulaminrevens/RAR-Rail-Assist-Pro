@@ -224,6 +224,13 @@
       }
       return palette;
     }
+    /* What the page's own Seat Details table says about selected seats: known (exactly one such table, read) with its
+       labels, or unknown (no table, or more than one). Unknown is never treated as "nothing selected". */
+    function selectionEvidence(){
+      const tables=all('table').filter(table=>{const rows=all('tr',table);if(!rows.length)return false;const h=[...rows[0].querySelectorAll('th,td')].map(text);return h.some(t=>/^seats?$/i.test(t))&&h.some(t=>/^(class|fare)$/i.test(t));});
+      if(tables.length!==1)return {known:false,labels:selectedAnywhere()};
+      return {known:true,labels:selectedAnywhere()};
+    }
     function selectedAnywhere(){
       const labels=new Set();
       for(const table of all('table')){const rows=all('tr',table);if(!rows.length)continue;const headers=[...rows[0].querySelectorAll('th,td')].map(text);const col=headers.findIndex(t=>/^seats?$/i.test(t));if(col<0||!headers.some(t=>/^(class|fare)$/i.test(t)))continue;
@@ -277,8 +284,12 @@
       for(const label of summary.labels)if(!candidates.has(label))throw new Error('Selected seats from another coach exist. Continue manually.');
       const counts={available:0,selected:0,blocked:0,unknown:0};
       for(const item of items){counts[item.state]++;if(item.evidence==='unknown')counts.unknown++;}
+      // layout: what must hold still before seats are chosen (coach, identities, positions and sizes, relative to the
+      // map); states: availability, which a busy site changes all the time. fingerprint keeps both.
+      const r=v=>Math.round(v);
+      const layout=JSON.stringify([co.current.value,items.map(s=>[s.id,r(s.x),r(s.y),r(s.w),r(s.h)])]),states=JSON.stringify(items.map(s=>[s.id,s.state,s.evidence]));
       return {items,map,coach:co.current,options:co.options,control:co.element,summaryKnown:summary.known,counts,
-        fingerprint:JSON.stringify(items.map(s=>[s.id,s.state,s.evidence,s.x,s.y])),unknown:counts.unknown};
+        layout,states,fingerprint:layout+states,unknown:counts.unknown};
     }
     function checkoutSummary(){
       if(!/\/booking\/train\/trip-info/.test(new URL(loc.href).pathname))return null;
@@ -325,7 +336,7 @@
       if(!result.hasSeatMap&&!result.checkout)result.captureNote='Seat map নেই। Book Now-এর পরে seat grid দৃশ্যমান অবস্থায় diagnostics নিন।';
       return result;
     }
-    return {journey,trains,train,departure,slotTrains,classInfo,classSection,coaches,seats,checkoutSummary,continueButton,blocker,diagnostics,selectedAnywhere,activeClass,closeButton,visible,rect,text,all};
+    return {journey,trains,train,departure,slotTrains,classInfo,classSection,coaches,seats,checkoutSummary,continueButton,blocker,diagnostics,selectedAnywhere,selectionEvidence,activeClass,closeButton,visible,rect,text,all};
   }
   const api={create,norm,asciiDigits,firstNumber,seatLabel,trainNumber,coachName,coachCount,dateISO,dateDisplay,classState,sameTrip,safeSearchURL,TIME_SLOTS,timeSlot,inTimeSlot,clockMinutes,timetableDate};
   root.RRAdapter=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
