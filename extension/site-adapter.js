@@ -6,6 +6,26 @@
   // 3-5 digits: special trains are listed with five-digit numbers, e.g. TOURIST SPECIAL (10002).
   const trainNumber=v=>norm(v).match(/\((\d{3,5})\)\s*$/)?.[1]||'';
   const asciiDigits=v=>String(v??'').replace(/[\u09e6-\u09ef]/g,d=>String(d.charCodeAt(0)-0x09e6));
+  const TIME_SLOTS=[
+    {id:'00-06',label:'12am–6am',start:0,end:360},
+    {id:'06-12',label:'6am–12pm',start:360,end:720},
+    {id:'12-18',label:'12pm–6pm',start:720,end:1080},
+    {id:'18-24',label:'6pm–12am',start:1080,end:1440}
+  ];
+  const timeSlot=id=>TIME_SLOTS.find(s=>s.id===id)||null;
+  const inTimeSlot=(minutes,id)=>Number.isInteger(minutes)&&minutes>=0&&minutes<1440&&!!timeSlot(id)&&minutes>=timeSlot(id).start&&minutes<timeSlot(id).end;
+  function clockMinutes(value){
+    const m=asciiDigits(norm(value)).match(/^(\d{1,2}):([0-5]\d)\s*(AM|PM)?$/i);if(!m)return null;
+    let h=Number(m[1]);if(m[3]){if(h<1||h>12)return null;h=h%12+(/^pm$/i.test(m[3])?12:0);}else if(h>23)return null;
+    return h*60+Number(m[2]);
+  }
+  // A timetable date without a year inherits the selected journey year, never the PC's year.
+  function timetableDate(value,expected){
+    const s=asciiDigits(norm(value)),dates=[];
+    for(const m of s.matchAll(/\b(\d{4}-\d{2}-\d{2})\b/g))dates.push(dateISO(m[1]));
+    for(const m of s.matchAll(/\b(\d{1,2})[\s-]+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:[\s,-]+(\d{4})(?!\d))?\b/gi))dates.push(dateISO(`${m[1]}-${m[2]}-${m[3]||String(expected||'').slice(0,4)}`));
+    return dates.length&&dates.every(d=>d&&d===dates[0])?dates[0]:'';
+  }
   const firstNumber=v=>{const m=asciiDigits(norm(v)).match(/\d+/);return m?Number(m[0]):null;};
   function coachName(v){return norm(v).replace(/\s*-\s*\d+\s*Seat\(s\)\s*$/i,'').trim();}
   function coachCount(v){const m=norm(v).match(/-\s*(\d+)\s*Seat\(s\)\s*$/i);return m?Number(m[1]):null;}
@@ -88,6 +108,48 @@
     function trains(){return allWhere('h2',isTrainHeading).map(trainCard);}
     // Build the card only for headings of the requested train; the per-heading walk is identical.
     function train(id){const want=String(id);return one(allWhere('h2',e=>trainNumber(text(e))===want).map(trainCard),'Train');}
+    /* Read only the boarding-station column: one visible clock, one date and an exact From station label.
+       The sibling arrival column and the lower "Departs from <origin>" notice cannot qualify. If the website
+       changes this structure, Auto skips that card rather than guessing from the first clock on the card. */
+    function departure(id,trip=journey()?.trip){
+      if(!trip?.from||!dateISO(trip.date))return {known:false,reason:'journey'};
+      const t=train(id),wanted=norm(trip.from).toLowerCase(),found=[];
+      const joined=e=>norm([...e.childNodes].map(n=>n.nodeType===3?n.textContent:n.nodeType===1&&visible(n)?joined(n):'').join(' '));
+      const clocksIn=s=>[...s.matchAll(/(?<![\d:])(\d{1,2}:[0-5]\d\s*(?:AM|PM)?)(?![\d:])/gi)];
+      const originNotice=/\bdeparts?\s+from\b|\borigin(?:ating)?\b/i;
+      const stationNodes=all('*',t.card).filter(e=>text(e).toLowerCase()===wanted&&!Array.from(e.children).some(c=>text(c).toLowerCase()===wanted));
+      for(const station of stationNodes){
+        // A notice may put the station/date/time inside a nested span and "Departs from" outside that span.
+        let origin=false;for(let p=station;p&&p!==t.card;p=p.parentElement){const s=asciiDigits(joined(p));if(originNotice.test(s)&&clocksIn(s).length<=1){origin=true;break;}}
+        if(origin)continue;
+        for(let p=station;p&&t.card.contains(p);p=p.parentElement){
+          if(!visible(p)||clipped(station,t.card))break;
+          const s=asciiDigits(joined(p));
+          if(originNotice.test(s))break;
+          const clocks=clocksIn(s);
+          if(clocks.length>1)break;
+          if(clocks.length===1){const date=timetableDate(s,trip.date);if(date){
+            const minutes=clockMinutes(clocks[0][1]);if(date===trip.date&&minutes!==null)found.push({minutes,date,clock:norm(clocks[0][1])});
+            break;
+          }}
+          if(p===t.card)break;
+        }
+      }
+      const values=new Map(found.map(d=>[`${d.date}|${d.minutes}`,d]));
+      return values.size===1?{known:true,...values.values().next().value}:{known:false,reason:values.size?'ambiguous':'unreadable_or_date_mismatch'};
+    }
+    function slotTrains(id,trip=journey()?.trip){
+      if(!timeSlot(id))throw new Error('Choose a departure time slot.');
+      const list=trains(),eligible=[],unknown=[];
+      for(const t of list){
+        if(list.filter(x=>x.id===t.id).length!==1){unknown.push({id:t.id,reason:'duplicate_train'});continue;}
+        const d=departure(t.id,trip);
+        if(!d.known)unknown.push({id:t.id,reason:d.reason});
+        else if(inTimeSlot(d.minutes,id))eligible.push({trainId:t.id,className:trip.className,departure:d.minutes});
+      }
+      eligible.sort((a,b)=>a.departure-b.departure||a.trainId.localeCompare(b.trainId));
+      return {eligible,unknown,total:list.length};
+    }
     // A class's own box: the largest ancestor (inside the train card) that holds exactly this one class name.
     // On the official site that is div.single-seat-class; its Book Now button exists only when online seats exist.
     function classBox(label,card){
@@ -226,7 +288,10 @@
       const labeled=all('p,span,div,td,dd').map(text).filter(v=>v.length<100).sort((a,b)=>a.length-b.length);
       const coach=norm(labeled.map(v=>v.match(/(?:^|\s)Coach\s*:\s*([A-Z0-9_\-]+)/i)?.[1]).find(Boolean));
       const className=norm(labeled.map(v=>v.match(/(?:^|\s)(?:Seat Type|Class)\s*:\s*([A-Z0-9_\-]+)/i)?.[1]).find(Boolean));
-      return {seats,coach,className,readable:seats.length>0};
+      const trainIds=[...new Set(all('h2,h3,strong').map(e=>trainNumber(text(e))).filter(Boolean))];
+      const labeledValue=name=>norm(labeled.map(v=>v.match(new RegExp('^'+name+'\\s*:\\s*(.+)$','i'))?.[1]).find(Boolean));
+      const from=labeledValue('From'),to=labeledValue('To'),date=dateISO(labeledValue('Journey Date'));
+      return {seats,coach,className,trainId:trainIds.length===1?trainIds[0]:'',...(from&&to&&date&&className?{trip:{from,to,date,className}}:{}),readable:seats.length>0};
     }
     function continueButton(id){return one(all('button',train(id).card).filter(e=>/^continue purchase$/i.test(text(e))),'Continue Purchase');}
     function blocker(){
@@ -245,7 +310,8 @@
       return null;
     }
     function diagnostics(id){
-      const result={application:'RAR Rail Assist',adapter:'smart-family-0.7',path:new URL(loc.href).pathname,journey:journey()?.trip||null,trains:trains().map(t=>({id:t.id,name:t.name,expanded:t.expanded})),blocker:blocker()?.kind||null};
+      const result={application:'RAR Rail Assist Pro',adapter:'smart-family-slots',path:new URL(loc.href).pathname,journey:journey()?.trip||null,trains:trains().map(t=>({id:t.id,name:t.name,expanded:t.expanded,departure:attemptDeparture(t.id)})),blocker:blocker()?.kind||null};
+      function attemptDeparture(trainId){try{return departure(trainId);}catch{return {known:false,reason:'unreadable'};}}
       result.pageType=result.blocker||(/search$/.test(result.path)?'search':'other');
       if(id&&!['handoff','booking_error'].includes(result.blocker)){try{const s=seats(id);result.coach=s.coach;result.options=s.options;result.palette=legend(train(id).card);result.seats=s.items.map(x=>({id:x.id,state:x.state,evidence:x.evidence,tag:x.node.tagName,classes:[...x.node.classList],background:color(css(x.node).backgroundColor),x:x.x,y:x.y,w:x.w,h:x.h}));}catch(e){result.seatError=e.message;}}
       if(id){try{const t=train(id);result.classes=all('span.seat-class-name',t.card).map(l=>{const c=classInfo(id,text(l));
@@ -259,8 +325,9 @@
       if(!result.hasSeatMap&&!result.checkout)result.captureNote='Seat map নেই। Book Now-এর পরে seat grid দৃশ্যমান অবস্থায় diagnostics নিন।';
       return result;
     }
-    return {journey,trains,train,classInfo,classSection,coaches,seats,checkoutSummary,continueButton,blocker,diagnostics,selectedAnywhere,activeClass,closeButton,visible,rect,text,all};
+    return {journey,trains,train,departure,slotTrains,classInfo,classSection,coaches,seats,checkoutSummary,continueButton,blocker,diagnostics,selectedAnywhere,activeClass,closeButton,visible,rect,text,all};
   }
-  const api={create,norm,asciiDigits,firstNumber,seatLabel,trainNumber,coachName,coachCount,dateISO,dateDisplay,classState,sameTrip,safeSearchURL};
+  const api={create,norm,asciiDigits,firstNumber,seatLabel,trainNumber,coachName,coachCount,dateISO,dateDisplay,classState,sameTrip,safeSearchURL,TIME_SLOTS,timeSlot,inTimeSlot,clockMinutes,timetableDate};
   root.RRAdapter=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
+

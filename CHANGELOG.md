@@ -1,10 +1,52 @@
 # Version history
 
+## 0.8.0 — Final upgrade: audit fixes, one seat, departure-time Auto, cleaner panel · 14 October 2026
+
+This release closes the 14 findings of the "RAR Rail Assist Pro v0.7.3 Final Upgrade Audit" (14 Oct 2026). It also carries over the reviewed work of the original repository's v0.6.0–v0.6.3, which started from this Pro source. Pro policies stay: the full seat count is the default, and specific-train Auto Retry is on unless the user turned it off.
+
+### Audit findings fixed
+- **F01 · actual-dispatch guard.** Every click's check now runs immediately before `element.click()`, after any scroll, re-centring or wait. It re-checks the journey, train and class, coach, already-selected seat IDs, the whole group's geometry, the node's identity and site blockers. A seat counts as clicked only when the click was really dispatched.
+- **F02 · coach map generation proof.** After a coach switch, a map is used only when every seat node was replaced or every seat ID is new. A change in the old map's colours or positions alone never allows a click.
+- **F03 · Stop and ownership race.** Stop invalidates the run at start-up and after each storage or navigation step. A second Run cannot race the first one's status clear.
+- **F04 · whole-group rows.** The "all within two neighbouring rows" rule is checked for the whole intended group on every seat click and before Continue, not only when the group was chosen.
+- **F05 · fresh map first.** An open seat map of the same train and class wins over a stale ticket count on the train card.
+- **F06 · retry deadline.** An expired Auto Retry limit stops before a new attempt, a new search or a first seat click.
+- **F07 · checked handoff.** Automatic Continue waits for the background to confirm that the handoff was prepared.
+- **F08 · retry history.** A failed attempt is saved before the next search starts. The timing history keeps 8 attempts and states how many older ones were dropped.
+- **F09 · clock request timeout.** Each site-clock reading is aborted after 2 s. A normal Run sends no clock request at all.
+- **F10 · clock consistency.** Readings that contradict each other report an uncertainty that covers the disagreement. Arm uses the site clock only when at least 3 readings agree within ±1 s; otherwise the checklist says the PC clock is used.
+- **F11 · disclaimer opt-in.** It never clicks in a hidden tab. **পছন্দ Reset** also revokes the shared disclaimer consent.
+- **F12 · checkout context.** The expected train, class and journey are saved with the seats and compared with what the checkout page shows.
+- **F13 · nearest-eight cutoff.** Seat ranking keeps preferred-row seats and checks every disjoint available pair for four seats. The audit's irregular-width map (KA-1/KA-2 with KA-12) now gives a valid three-seat group; it gave none on v0.7.3.
+- **F14 · home → search → checkout in one page.** The checkout record is accepted for the document that pressed Continue even when that document started on the home page and moved by in-page routes.
+
+### Added
+- **One seat.** Choose 1 for exactly one seat: ordinary rows first, end or wide-gap rows only when nothing else is free. No pair rule and no fallback for one seat.
+- **Departure-time Auto.** With no train chosen, the panel offers four slots (12am–6am, 6am–12pm, 12pm–6pm, 6pm–12am). The time used is the departure from the user's own From station on the journey date, read from the card's boarding column; arrival times and "Departs from origin" notices are ignored, and a card whose time is unclear is skipped. All trains in the slot are compared (full count first, then adjacency, row comfort and compactness, then the earlier departure). The winner's map is opened and read again before any seat is clicked. Auto Retry is always on in this mode and runs until Stop.
+- **Row comfort.** Among equally good groups, seats in the first or last row and next to an unusually wide gap are avoided. This is a soft preference: the count, the pair and the close-rows rule still come first.
+
+### Changed
+- **Arm never starts early.** Arm now fires when the earliest possible site time has reached the release, so it can no longer start the Search inside the clock's uncertainty before the release second. In Chromium with the site clock 4 s behind the PC, v0.7.3's rule started the search 29 ms early; v0.8.0 started 76 ms after the release. The cost is at most the uncertainty the checklist shows.
+- **Panel.** Same light glass style, reorganised for laptop screens: the status line with its signal lamp stays at the top while the panel scrolls; the seat count is one tap (1 · 2 · 3 · 4); the run summary no longer repeats the route; the minimum-seat choice appears only for 3–4 seats; the page note appears only when the page differs from the panel. On short screens (≤ 760 px high) spacing tightens so the main choices fit at 1366 × 768. XTR, Backup and coach priority are under **আরও options**, which shows Retry ON/OFF. The dark colour scheme is gone; the panel stays light.
+- Departure-time Auto messages name the slot and the trains checked instead of "পছন্দ".
+- After an Auto Retry search the panel no longer flashes "প্রস্তুত" before the run resumes.
+- Branding is "RAR Rail Assist Pro" in the panel, collapsed bar, toolbar tooltip, shortcut description, diagnostics and install note.
+- Seat ranking is faster with identical results: 36,000 random maps chose exactly the same seats as before. 105-seat coach, median: 3 seats 0.9 ms, 4 seats 2.1 ms with close rows (2.9 ms and 4.4 ms without).
+
+### Correction to 0.7.3
+- The 0.7.3 notes said the extension's own work was about 20 ms per run and the rest was the site's. The 20 ms covers only the instrumented computing steps (`adapter.seats` and `core.chooseSeats`). The extension's waits, polling intervals, stability windows and click dispatch are not in that figure, so the rest of the time is not all the site's.
+
+### Validation
+- 277 automated tests (196 earlier, plus the original repository's audit, time-slot, single-seat and seat-preference suites, plus 5 new): each audit finding has a regression; the Arm no-early test fails on 0.7.3.
+- Real Chromium on the fictional multi-train mock (boarding times, per-train seat maps): specific train 3 seats 2.8 s; departure slot 6am–12pm, 4 seats, chose train 705 KA-5…8 over train 771 in 4.3 s (also with a constantly changing map); 1 seat 2.1 s; in-page checkout route 2.7 s; fixed header with shut cards 2.9 s; two empty searches then seats 9.3 s; slot with no group retried every ~3 s and stopped cleanly from the collapsed bar; hidden tab 0 searches in 8 s, then resumed; real key presses for Alt+Shift+H/R/S; no errors from an orphaned panel; practice page completes.
+- Live site, read-only (no seat clicked): the departure reader read all 8 trains of a Dhaka → Santahar search correctly and grouped them by slot.
+- Not yet run live: departure-time Auto and one seat with a real seat click.
+
 ## 0.7.3 — First live end-to-end runs; checkout record on the site's in-page route · 13 October 2026
 
 ### Live evidence (v0.7.2, the user's own runs, timing exports)
 - Two runs on train 772, SNIGDHA (5 tickets on the card), 4 seats, full count (close rows on in the panel the user showed). Both selected **GHA-53, GHA-52, GHA-51, GHA-54** in one coach (one geometric pair, all within two neighbouring rows), verified the selection and pressed **Continue Purchase** once. The tab then showed the site's checkout route (`/booking/train/trip-info`) with its OTP **Verification** step. Ticket issue and payment are the user's and are not part of this evidence.
-  - Run 1 (seat map already open): Continue dispatched **864 ms** after Run. The four seat acknowledgements took 196, 218, 194 and 196 ms; extension computing was 20 ms in total.
+  - Run 1 (seat map already open): Continue dispatched **864 ms** after Run. The four seat acknowledgements took 196, 218, 194 and 196 ms; the instrumented computing steps (`adapter.seats` + `core.chooseSeats`) took 20 ms in total. *Correction (0.8.0): that figure excludes the extension's own waits, polling intervals and click dispatch, so it is not the extension's whole share of the time.*
   - Run 2 (Auto Retry attempt 2, page opened by the run): the site's train list appeared after **8104 ms**. From there to Continue took **1435 ms**: Book Now to seat map 452 ms, switching coach GA → GHA 93 ms, four seat acknowledgements 178–270 ms each.
 
 ### Fixed

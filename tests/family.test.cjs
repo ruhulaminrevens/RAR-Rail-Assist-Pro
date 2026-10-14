@@ -61,7 +61,7 @@ test('3 seats take a full three-seat row block when one exists',()=>{
  const map=grid([[A_,A_,B_,A_,A_],[A_,A_,A_,B_,B_]],[0,45,90,195,240]);const g=C.chooseSeats(map,3,'family');
  assert.deepEqual(g.seats.map(s=>s.id),['KA-6','KA-7','KA-8']);assert.equal(g.kind,'adjacent');
 });
-test('2 seats still take the front-most, left-most pair',()=>{
+test('2 seats break equal-preference ties by the top-most, left-most pair',()=>{
  const map=grid([[B_,A_,A_,A_],[A_,A_,B_,B_]]);assert.deepEqual(C.chooseSeats(map,2,'family').seats.map(s=>s.id),['KA-3','KA-4']);
 });
 test('engine marks no-group failures retryable and anything after a seat click not retryable',async()=>{
@@ -80,3 +80,4 @@ test('coach discovery tries the coach advertising the most seats first after the
  const r=await E.create(f.adapter,f.driver).run({...f.plan,mode:'family',count:2});
  assert.equal(r.coach,'UMA');assert.ok(!f.calls.includes('coach:HA'));
 });
+

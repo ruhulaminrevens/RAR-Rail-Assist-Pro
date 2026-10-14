@@ -1,4 +1,4 @@
-# Architecture — RAR Rail Assist v0.7.3
+# Architecture — RAR Rail Assist Pro v0.8.0
 
 A Manifest V3 extension with no build step. The five content scripts are injected in this order on the two official hosts
 (`document_idle`, top frame only): `timing.js → core.js → site-adapter.js → engine.js → assistant.js`. A service worker
@@ -10,10 +10,10 @@ site, of which only the `Date` header is read.
 
 | File | Role | Side effects |
 |---|---|---|
-| `core.js` (`RRCore`) | Pure logic: seat count and range validation, geometric adjacency (`adjacentPairs`), family-group choice (`familyGroup`: most adjacent pairs, then most compact, then front-most; optional `maxRows` limit from the panel's close-rows setting, rows read from all seats' geometry), quantity fallback (`chooseSeatRange`), Bangladesh-time parsing (`dhakaTime`), Arm gate (`gate`), site-clock offset from `Date` header samples (`serverOffset`: intersection of `[date − received, date + 1 s − sent]`, median fallback), protected-action text guard | None |
-| `site-adapter.js` (`RRAdapter`) | Reads the rendered page: journey (from the search URL or form), train cards (3–5 digit numbers), class boxes with their availability (`classInfo`: Book Now present, `no-seat-available-wrap`, `.all-seats` / `.online-seats` counts), coach `<select>`, legend palette, seat map snapshot (id, state, evidence, geometry), selected-seat summary table, blockers (login, OTP, terms, CAPTCHA/verification, queue, notice dialogs, error page), checkout seat summary, diagnostics | Read-only. Memoises style, rect and visibility reads **within one synchronous snapshot only** |
-| `engine.js` (`RREngine`) | One run over up to 3 targets (`planTargets`: first choice + 2 backups, deduplicated, validated). Per target: find train → expand → open the class map → coach discovery (fingerprint-stability waits) → choose group → sequential seat clicks, each acknowledged before the next → final verification → Continue Purchase once. Decides from the train card before opening a map (no online ticket or fewer than the minimum → `no_group`; train missing from a listed result → `not_ready` after 1.5 s; class absent → `no_class`). Coach order: the user's check-first list (`coachList`), then fits the request, the open coach, more advertised seats; the skip list applies only in Auto coach mode. A target miss moves to the next target on the same page; a non-retryable code stops at once; the combined miss is `no_group` unless every target was `no_class`. Errors carry a `code` and `afterClick`; `retryable` is true only for `no_group`, `not_ready` or `seat_gone` before any seat click | Clicks and selects only through the injected driver |
-| `assistant.js` | Shadow-DOM panel (signal-lamp board, seat picker, light/dark); Run, Arm with checklist and site clock (`measureServerClock`, `serverNow`), Stop/Esc, keyboard commands, Auto Retry orchestration (with pause while the tab is hidden), backups and coach priority settings, run timing line, opt-in disclaimer agree, alerts, Preview, Diagnostics, Timing export; driver implementation (occlusion-checked click, coach select, coalesced DOM-change wake); checkout reconciliation card | Page clicks via the engine; `chrome.storage.local` for preferences |
+| `core.js` (`RRCore`) | Pure logic: seat count and range validation, geometric adjacency (`adjacentPairs`), one seat (`solo`: ordinary rows first) and family-group choice (`familyGroup`: most adjacent pairs, then fewer seats in end or wide-gap rows (`seatLayout`, `rowPreference`; a soft preference), then most compact, then front-most; a preferred-row shortlist plus every disjoint pair for four seats, top-k selection instead of full sorts; optional `maxRows` limit from the panel's close-rows setting, rows read from all seats' geometry), quantity fallback (`chooseSeatRange`), Bangladesh-time parsing (`dhakaTime`), Arm gate (`gate`), site-clock offset from `Date` header samples (`serverOffset`: intersection of `[date − received, date + 1 s − sent]`, median fallback), protected-action text guard | None |
+| `site-adapter.js` (`RRAdapter`) | Reads the rendered page: journey (from the search URL or form), train cards (3–5 digit numbers), the departure from the user's From station on the journey date (`departure`: only the boarding column with one clock, the journey date and the exact station name; arrival and "Departs from origin" notices never qualify) and the trains of a departure slot (`slotTrains`, four `TIME_SLOTS`; unknown, ambiguous or wrong-date cards are skipped), class boxes with their availability (`classInfo`: Book Now present, `no-seat-available-wrap`, `.all-seats` / `.online-seats` counts), coach `<select>`, legend palette, seat map snapshot (id, state, evidence, geometry), selected-seat summary table, blockers (login, OTP, terms, CAPTCHA/verification, queue, notice dialogs, error page), checkout seat summary, diagnostics | Read-only. Memoises style, rect and visibility reads **within one synchronous snapshot only** |
+| `engine.js` (`RREngine`) | One run over up to 3 targets (`planTargets`: first choice + 2 backups, deduplicated, validated), or, in departure-slot mode, over every eligible train of the slot: each is scanned without clicks, groups are compared by `groupScore` (count, adjacent pairs, end/gap seats, span; equal → earlier departure), and the winner is reopened and read again before any seat click. Per target: find train → expand → open the class map → coach discovery (fingerprint-stability waits) → choose group → sequential seat clicks, each acknowledged before the next → final verification → Continue Purchase once. Decides from the train card before opening a map (no online ticket or fewer than the minimum → `no_group`; train missing from a listed result → `not_ready` after 1.5 s; class absent → `no_class`). Coach order: the user's check-first list (`coachList`), then fits the request, the open coach, more advertised seats; the skip list applies only in Auto coach mode. A target miss moves to the next target on the same page; a non-retryable code stops at once; the combined miss is `no_group` unless every target was `no_class`. Errors carry a `code` and `afterClick`; `retryable` is true only for `no_group`, `not_ready` or `seat_gone` before any seat click | Clicks and selects only through the injected driver |
+| `assistant.js` | Shadow-DOM glass panel (sticky signal-lamp status, 1–4 seat buttons, departure-slot buttons; light only); Run, Arm with checklist and site clock (`measureServerClock`, `serverNow`; 2 s timeout per reading; used only from ≥ 3 consistent readings within ±1 s; Arm fires when `serverNow() − uncertainty` reaches the release, so never before it), Stop/Esc, keyboard commands, Auto Retry orchestration (with pause while the tab is hidden), backups and coach priority settings, run timing line, opt-in disclaimer agree, alerts, Preview, Diagnostics, Timing export; driver implementation (occlusion-checked click, coach select, coalesced DOM-change wake); checkout reconciliation card | Page clicks via the engine; `chrome.storage.local` for preferences |
 | `background.js` | Keyboard commands (`run-now`, `stop-run`, `toggle-panel`) forwarded to the tab they were pressed on; `commands_get` returns the keys Chrome assigned. Serialized message queue: single run lock (35 s lease, 8 s heartbeat; never shortened while a navigation is pending; same-tab takeover when no resume is pending), search-navigation resume for Arm and Auto Retry (90 s window, journey identity check), run status per tab, timing and handoff lifecycle per tab (dispatch records `continue_dispatched` and frees the lock) | `chrome.storage.session` |
 | `timing.js` (`RRTiming`) | Recorder for marks, waits (with outcome) and leaf compute; `stitch()` for export; `phases()` for the panel's time split. Schema `rar-timing/0.3` (unused observer fields dropped). `instrumented_total_ms` is explicitly **not** total extension time | None |
 
@@ -25,14 +25,17 @@ Run / Arm (panel)
       ├─ journey differs, Arm, or Auto Retry → navigate (lock.navigation, 90 s) → new page → claim_navigation → resume
       └─ engine.run(plan)
            assert() before every step: Stop/epoch, tab visible, 90 s deadline, blocker(), same journey
-           for each target (first choice, then backups, same page):
+           targets: first choice + backups, or (no train chosen) every train of the departure slot
+           for each target (same page; slot mode scans every target, then reopens and re-reads the best one):
            train (listed? else not_ready after 1.5 s) → class box: Book Now? count ≥ minimum? (else no_group at once)
            → Book Now (waits while the site keeps it disabled) → seat map
            coach discovery: check-first list, fits-the-request, open coach, then more advertised seats (skip list in Auto)
            miss → next target; all missed → combined no_group (retryable) or no_class
              after a switch: map unchanged for 80 ms; suspicious map: unchanged for 240 ms in total (cap 1600 ms)
            choose group: full count first, else the largest authorised fallback; never split coaches
-           for each seat: fresh parse → still available + family pair intact → click → wait until the site shows it selected
+           for each seat: fresh parse → still available + whole group valid (pair, rows) → scroll/centre → guard runs at
+             the moment of dispatch (journey, train/class, coach, selected IDs, group, node identity, blockers) → click
+             → wait until the site shows it selected
            verify final selection → timing_prepare (+ expected seats) while waiting for Continue to enable
            verify again → beforeContinueClick → click Continue Purchase → timing_dispatch
   └─ finish(): run status, timing save, release lock
@@ -59,6 +62,12 @@ Outcomes are kept separate on purpose: *seat acknowledged*, *selection verified*
   visible and not covered, at most 3 times per page. It never applies to any other agree, notice or charge dialog.
 - Before each click, `elementFromPoint` checks that no site overlay covers the control. The panel itself is excluded from this check. If the control is covered (for example by the site's fixed header, `header.new-header`, z-index 999, or by a train card that is still opening), it is re-centred and checked again every 100 ms for up to 1.5 s; a control still covered then (a modal or notice) stops the run, and the message names the covering element.
 - A train card counts as open only if a class label is not clipped away by an overflow-hidden ancestor (`clipped()`): the official card body is `div.trip-collapsible` with height 0 until the site or a title click opens it.
+- Every click's guard runs immediately before `element.click()`, after any scroll, re-centring or wait; a step counts as
+  clicked only when the click was really dispatched.
+- After a coach switch, a map is trusted only when every seat node was replaced or every seat ID is new.
+- The whole intended group (pair and the two-neighbouring-rows rule) is re-validated on every seat click and before Continue.
+- Automatic Continue waits for the background to confirm `timing_prepare`; an expired Auto Retry limit stops before a new
+  attempt, search or first seat click.
 - An unknown seat state is never treated as available; green "In Progress" seats count as blocked.
 - Once a seat click starts, the target count is frozen. A conflict stops the run: no automatic deselect, retry or smaller purchase.
 
@@ -66,7 +75,7 @@ Outcomes are kept separate on purpose: *seat acknowledged*, *selection verified*
 
 | Area | Key | Content |
 |---|---|---|
-| `local` | `rarRailAuto2:<hostname>` | Panel preferences (train, counts, `minRule`, coach, XTR opt-in, journey, `autoRetry`, `retryEvery`, `retryLimit`, `sound`, `closeRows`, `backups` (≤ 2 `{trainId, className}`), `coachFirst`, `coachSkip`) |
+| `local` | `rarRailAuto2:<hostname>` | Panel preferences (train or `timeSlot`, counts 1–4, `minRule`, coach, XTR opt-in, journey, `autoRetry`, `retryEvery`, `retryLimit`, `sound`, `closeRows`, `backups` (≤ 2 `{trainId, className}`), `coachFirst`, `coachSkip`) |
 | `local` | `rarRailAgree` | `{on, at}`: the disclaimer opt-in, shared by both official hosts |
 | `session` | `railRunLock` | `{tabId, token, until, navigation?}`; `navigation.plan.retry` carries `{attempt, startedAt, every, limit}` |
 | `session` | `railRunStatus:<tabId>` | Last terminal run status for that tab (survives same-tab reload) |
@@ -84,4 +93,4 @@ Every message is accepted only from the two allowed HTTPS hosts and only with a 
 ## Known design limitations
 
 See [KNOWN_ISSUES.md](KNOWN_ISSUES.md). v0.6.0 fixes the v0.5.2 issues M4, H1, L1 and L2; v0.6.1 fixes the live-site
-issues N1–N7; v0.7.0 fixes N8 and I1; v0.7.1 fixes N9; v0.7.2 fixes N10; v0.7.3 fixes N11. The coach order and stability windows still need live-site timing data from real seat-map runs.
+issues N1–N7; v0.7.0 fixes N8 and I1; v0.7.1 fixes N9; v0.7.2 fixes N10; v0.7.3 fixes N11; v0.8.0 fixes the final-audit findings F01–F14. The coach order and stability windows still need live-site timing data from real seat-map runs.

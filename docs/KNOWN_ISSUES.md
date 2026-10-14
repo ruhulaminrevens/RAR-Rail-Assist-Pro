@@ -4,6 +4,38 @@ Sources: the independent audit of v0.5.2 (13 October 2026, report V2; summary an
 and the live-site runs of v0.6.0, v0.6.1 and v0.7.0 (13 October 2026). None of these ever caused a wrong seat click or
 touched payment.
 
+## Final upgrade audit of v0.7.3 (14 October 2026), fixed in v0.8.0
+
+Source: "RAR Rail Assist Pro v0.7.3 Final Upgrade Audit" (code review of commit fe77521). None of these was seen to
+cause a wrong click on the live site; each is a gap that a regression test now covers.
+
+| ID | Problem in v0.7.3 | v0.8.0 |
+|---|---|---|
+| F01 | A click's check could run before a scroll, re-centre or wait, and the click itself came later. | **Fixed.** The guard runs immediately before `element.click()`; "clicked" is recorded only at real dispatch. |
+| F02 | After a coach switch, a changed map could be accepted from colour or position changes of the old map. | **Fixed.** Every seat node replaced or every seat ID new, else no click. |
+| F03 | Stop pressed during start-up or across a storage/navigation step could lose to the run; a second Run could race the status clear. | **Fixed.** Ownership is reserved at start and re-checked after each asynchronous step. |
+| F04 | The close-rows rule was checked when the group was chosen, not for the whole group during selection. | **Fixed.** Whole-group validation on every seat click and before Continue. |
+| F05 | A stale ticket count on the card could reject a train whose open map showed enough seats. | **Fixed.** A fresh open map of the same train and class wins. |
+| F06 | An expired Auto Retry limit could still start one more attempt. | **Fixed.** Checked before a new attempt, search and first seat click. |
+| F07 | Continue could be sent without the background confirming the handoff preparation. | **Fixed.** Continue waits for the confirmation. |
+| F08 | A failed attempt's timing could be lost on navigation; the 8-attempt history dropped older ones silently. | **Fixed.** Saved before navigation; the export states how many were dropped. |
+| F09 | A site-clock request had no timeout. | **Fixed.** 2 s per reading; a normal Run sends none. |
+| F10 | Contradictory clock readings reported a narrow (±0.5 s) uncertainty. | **Fixed.** Uncertainty covers the disagreement; the site clock is used only from ≥ 3 consistent readings within ±1 s. |
+| F11 | The disclaimer opt-in could act in a hidden tab, and Reset kept the shared consent. | **Fixed.** Never in a hidden tab; Reset revokes it. |
+| F12 | The checkout comparison checked seats only, not the train, class and journey. | **Fixed.** All are saved and compared when readable. |
+| F13 | The nearest-eight shortlist could drop a valid group on an irregular-width map. | **Fixed.** Preferred-row shortlist plus every disjoint pair; the audit's KA map now gives a valid group. |
+| F14 | A document that started on the home page and reached checkout by in-page routes lost its checkout record. | **Fixed.** Accepted for the dispatching document by `documentId`. |
+
+The audit also asked for: one-seat booking, departure-time Auto when no train is chosen, XTR under "আরও options", a
+visible Retry ON/OFF, soft row comfort, less seat-ranking CPU, the compact glass panel, removal of unreachable code, a
+corrected timing claim and consistent branding. All are in v0.8.0 (see CHANGELOG).
+
+### Still to observe live (v0.8.0)
+- Departure-time Auto and one seat with a real seat click. The departure reader was checked read-only on a live search
+  (8 trains, all read and grouped correctly); the full flow is verified on the multi-train mock.
+- Row comfort changes which group wins when groups are otherwise equal. Example from the live GHA map (free 1, 2, 3 in
+  the front row and 21, 22, 23 in row 5): three seats now usually go to GHA-21, 22, 23 instead of GHA-1, 2, 3.
+
 ## Found on the live site, fixed in v0.7.3
 
 | ID | Severity | Problem in v0.7.2 (and earlier) | v0.7.3 |
@@ -92,8 +124,11 @@ wake source, and where the site renders the map.
 ### Site clock for Arm
 
 The site's `Date` header has one-second resolution. The estimate narrows the offset by combining 6 readings; on the live
-site it was ±0.3 s. On the mock, with the site 5 s ahead of or 3 s behind the PC, Arm fired 9 ms and 75 ms after the
-site's release second. If the readings fail (offline, blocked), the checklist says so and Arm uses the PC clock as before.
+site it was ±0.3 s. Since v0.8.0 Arm fires when the earliest possible site time has reached the release, so it never
+starts the Search inside the uncertainty before the release second (an early Search shows 0 tickets and costs a whole
+retry pause). On the mock, with the site 7 s ahead of or 4 s behind the PC, Arm fired 160 ms and 76 ms after the site's
+release second (v0.7.3's midpoint rule: 29 ms early in the second case). If the readings fail or disagree, the checklist
+says so and Arm uses the PC clock.
 
 ### Backups and Auto Retry
 
@@ -104,7 +139,7 @@ with 0 tickets followed by a backup with seats reached checkout in 1.5 s. Live t
 ### Auto Retry and site limits
 
 Every retry loads a normal search page, and the minimum gap between attempts is 2 s. On the live site one cycle took
-about 4.7 s with a 3 s gap (page and result load plus the gap). The site may rate-limit frequent searches. The extension stops on "too many requests", queue and verification pages, and it never retries after a seat
+about 4.7 s with a 3 s gap (page and result load plus the gap). Departure-time Auto keeps searching until Stop. The site may rate-limit frequent searches. The extension stops on "too many requests", queue and verification pages, and it never retries after a seat
 click. Use a time limit that matches your need.
 
 ---

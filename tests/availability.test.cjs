@@ -76,7 +76,7 @@ const gha=()=>{const col={L1:0,L2:65,R1:195,R2:260};
 test('close-rows rule: two pairs at opposite ends of the coach are refused; without it they are taken',()=>{
  const far=C.chooseSeatRange(gha(),4,4,'family');assert.deepEqual(far.seats.map(s=>s.id).sort(),['GHA-2','GHA-22','GHA-23','GHA-3']);
  assert.throws(()=>C.chooseSeatRange(gha(),4,4,'family',{maxRows:2}),/কাছাকাছি সারিতে/);
- const three=C.chooseSeatRange(gha(),4,3,'family',{maxRows:2});assert.equal(three.targetCount,3);assert.deepEqual(three.seats.map(s=>s.id).sort(),['GHA-1','GHA-2','GHA-3']);
+ const three=C.chooseSeatRange(gha(),4,3,'family',{maxRows:2});assert.equal(three.targetCount,3);assert.deepEqual(three.seats.map(s=>s.id).sort(),['GHA-21','GHA-22','GHA-23']);
  // 2+2 in neighbouring rows is close enough.
  const near=gha().map(s=>['GHA-6','GHA-7'].includes(s.id)?{...s,state:'available'}:s);
  const g=C.chooseSeatRange(near,4,4,'family',{maxRows:2});assert.deepEqual(g.seats.map(s=>s.id).sort(),['GHA-1','GHA-2','GHA-3','GHA-6','GHA-7'].filter(id=>g.seats.some(s=>s.id===id)).sort());

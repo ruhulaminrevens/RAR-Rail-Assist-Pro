@@ -58,3 +58,20 @@ test('v0.7.3 live: a checkout reached in the same document (single-page route) i
  const r=await claim('source','/booking/train/trip-info',CHECKOUT);assert.equal(r.ok,true);assert.equal(r.claimed,true);
  const x=await s.request('timing_export');assert.equal(x.status,'handoff');assert.equal(handoffs(x),1);
 });
+test('retained timing history reports how many old segments were truncated',async()=>{
+ const s=setup();await s.request('acquire');
+ for(let i=0;i<12;i++)await s.request('timing_save',{snapshot:{...s.seg(),segment:{id:'attempt-'+i}}});
+ const r=await s.request('timing_export');assert.equal(r.segments.length,8);assert.equal(r.truncated,4);
+});
+test('same-document search from home prepares metadata and reconciles only the same-origin checkout route',async()=>{
+ const s=setup(),HOME='https://eticket.railway.gov.bd/';
+ const sender=(tabUrl)=>({url:HOME,tab:{id:1,url:tabUrl},documentId:'source'});
+ await s.raw({type:'acquire',token:'run'},sender(SEARCH));
+ await s.raw({type:'timing_save',token:'run',snapshot:s.seg()},sender(SEARCH));
+ const expected={seats:['GA-1','GA-2'],targetCount:2,requestedCount:2,coach:'GA',trainId:'771',className:'SNIGDHA',trip:{from:'Dhaka',to:'Santahar',date:'2026-10-23',className:'SNIGDHA'}};
+ assert.equal((await s.raw({type:'timing_prepare',token:'run',path:'/booking/train/search',expected},sender(SEARCH))).ok,true);
+ assert.equal((await s.raw({type:'timing_dispatch',token:'run'},sender(SEARCH))).ok,true);
+ assert.equal((await s.raw({type:'timing_claim',path:'/booking/train/trip-info'},sender('https://train.shohoz.com/booking/train/trip-info'))).ok,false);
+ const r=await s.raw({type:'timing_claim',path:'/booking/train/trip-info'},sender(CHECKOUT));assert.equal(r.claimed,true);assert.equal(r.expected.trainId,'771');assert.equal(r.expected.trip.to,'Santahar');
+});
+

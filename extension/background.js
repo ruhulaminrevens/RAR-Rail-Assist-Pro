@@ -6,12 +6,16 @@ const timingTypes=['timing_save','timing_prepare','timing_dispatch','timing_clai
 const timingKey=id=>`railTimingTab:${id}`;
 const statusKey=id=>`railRunStatus:${id}`;
 function safeExpected(value){
-  if(!value||!Array.isArray(value.seats)||value.seats.length<2||value.seats.length>4)return null;
+  if(!value||!Array.isArray(value.seats)||value.seats.length<1||value.seats.length>4)return null;
   const seats=value.seats.map(v=>String(v||'').trim());
   if(seats.some(v=>!/^[A-Z\u0980-\u09ff][A-Z\u0980-\u09ff\d_ ]{0,13}-[0-9\u09e6-\u09ef]{1,3}$/i.test(v))||new Set(seats).size!==seats.length)return null;
   const targetCount=Number(value.targetCount),requestedCount=Number(value.requestedCount);
   if(targetCount!==seats.length||!Number.isInteger(requestedCount)||requestedCount<targetCount||requestedCount>4)return null;
-  return {seats,targetCount,requestedCount,coach:String(value.coach||'').slice(0,24)};
+  if(targetCount===1&&requestedCount!==1)return null; // a family request never silently reduces to a solo ticket
+  const trainId=value.trainId?String(value.trainId):null,className=value.className?String(value.className):null;
+  if(trainId&&!/^\d{3,5}$/.test(trainId)||className&&!/^[A-Z_]{2,18}$/.test(className))return null;
+  let trip=null;if(value.trip){const t=value.trip;if(!['from','to','date','className'].every(k=>typeof t[k]==='string'&&t[k].length>0&&t[k].length<100)||!/^\d{4}-\d{2}-\d{2}$/.test(t.date))return null;trip={from:t.from,to:t.to,date:t.date,className:t.className};}
+  return {seats,targetCount,requestedCount,coach:String(value.coach||'').slice(0,24),...(trainId?{trainId}:{}),...(className?{className}:{}),...(trip?{trip}:{})};
 }
 // All timing mutations use the SAME background queue. No page-side read/modify/write.
 async function timingMessage(message,sender,lock){
@@ -20,7 +24,7 @@ async function timingMessage(message,sender,lock){
   const origin=new URL(sender.url).origin,now=Date.now();
   const owns=rec&&rec.token===message.token&&rec.origin===origin;
   const active=lock&&lock.tabId===sender.tab.id&&lock.token===message.token&&lock.until>now;
-  if(message.type==='timing_export')return {ok:true,segments:rec?.origin===origin?rec.segments:[],status:rec?.status||'unavailable'};
+  if(message.type==='timing_export')return {ok:true,segments:rec?.origin===origin?rec.segments:[],status:rec?.status||'unavailable',truncated:rec?.origin===origin?rec.truncated||0:0};
   if(message.type==='timing_save'){
     const x=message.snapshot;
     if(!x?.segment?.id||JSON.stringify(x).length>200000)return {ok:false};
@@ -30,9 +34,12 @@ async function timingMessage(message,sender,lock){
     if(at<0)rec.segments.push(x);
     else if((x.revision||0)>=(rec.segments[at].revision||0))rec.segments[at]=x;
     // Preserve the handoff even if a long run has many page segments.
-    if(rec.segments.length>8)rec.segments=rec.segments.slice(-8);
+    if(rec.segments.length>8){rec.truncated=(rec.truncated||0)+rec.segments.length-8;rec.segments=rec.segments.slice(-8);}
   }else if(message.type==='timing_prepare'){
-    if(!active||new URL(sender.url).pathname!=='/booking/train/search')return {ok:false};
+    const senderPath=new URL(sender.url).pathname;
+    const inPlace=message.path==='/booking/train/search'&&rec?.sourceDoc&&rec.sourceDoc===sender.documentId&&
+      (!sender.tab.url||(new URL(sender.tab.url).origin===origin&&new URL(sender.tab.url).pathname==='/booking/train/search'));
+    if(!active||(senderPath!=='/booking/train/search'&&!inPlace))return {ok:false};
     if(!owns)rec={token:message.token,origin,sourceDoc:sender.documentId||null,segments:[],status:'running'};
     if(rec.status==='cancelled')return {ok:false};
     const x=message.snapshot;
@@ -40,7 +47,7 @@ async function timingMessage(message,sender,lock){
       const at=rec.segments.findIndex(v=>v.segment.id===x.segment.id);
       if(at<0)rec.segments.push(x);
       else if((x.revision||0)>=(rec.segments[at].revision||0))rec.segments[at]=x;
-      if(rec.segments.length>8)rec.segments=rec.segments.slice(-8);
+      if(rec.segments.length>8){rec.truncated=(rec.truncated||0)+rec.segments.length-8;rec.segments=rec.segments.slice(-8);}
     }
     const expected=safeExpected(message.expected);if(message.expected&&!expected)return {ok:false};
     rec.sourceDoc=sender.documentId||null;
@@ -64,8 +71,8 @@ async function timingMessage(message,sender,lock){
     // history.pushState, and sender.url keeps that document's first URL (measured in Chromium). Accept that case only
     // from the document that dispatched Continue, with the tab itself on the checkout route.
     const senderPath=new URL(sender.url).pathname,checkoutPath='/booking/train/trip-info';
-    const inPlace=senderPath==='/booking/train/search'&&message.path===checkoutPath&&!!rec?.sourceDoc&&sender.documentId===rec.sourceDoc&&
-      (()=>{try{return new URL(sender.tab.url).pathname===checkoutPath;}catch{return !sender.tab?.url;}})();
+    const inPlace=message.path===checkoutPath&&!!rec?.sourceDoc&&sender.documentId===rec.sourceDoc&&
+      (()=>{try{const u=new URL(sender.tab.url);return u.origin===origin&&u.pathname===checkoutPath;}catch{return !sender.tab?.url;}})();
     if(!rec||rec.origin!==origin||rec.status==='cancelled'||(senderPath!==checkoutPath&&!inPlace))return {ok:false};
     if(rec.status==='handoff')return {ok:true,claimed:false,expected:rec.expected||null};
     if(!rec.pending)return {ok:false};
@@ -122,7 +129,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       if(!lock?.navigation||lock.tabId!==sender.tab.id){reply({ok:false});return;}
       if(!active||lock.navigation.expires<Date.now()){reply({ok:false,reason:'Search page load হওয়ার আগে resume window শেষ হয়েছে। আবার Run/Arm দিন।'});return;}
       if(searchIdentity(sender.url)!==lock.navigation.identity){reply({ok:false,reason:'Search journey বদলে গেছে; নিরাপত্তার জন্য automatic resume বন্ধ।'});return;}
-      const plan=lock.navigation.plan;delete lock.navigation;lock.until=Date.now()+35000;
+      const plan=lock.navigation.plan;delete lock.navigation;lock.until=Date.now()+35000;lock.documentId=sender.documentId||null;
       await chrome.storage.session.set({railRunLock:lock});reply({ok:true,token:lock.token,plan});return;
     }
     if (message.type === 'release') {
@@ -138,11 +145,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     }
     // A tab has one top-level document: a new run in the SAME tab may replace that tab's stale lock unless a
     // search navigation is waiting to resume there. Other tabs are still refused.
-    const sameTabTakeover=message.type==='acquire'&&lock?.tabId===sender.tab.id&&!lock.navigation;
+    const sameTabTakeover=message.type==='acquire'&&lock?.tabId===sender.tab.id&&!lock.navigation&&!!sender.documentId&&!!lock.documentId&&sender.documentId!==lock.documentId;
     if (active && !same && !sameTabTakeover) { reply({ok:false,reason:'Another railway tab already has an active run. Stop it first.'}); return; }
     if (typeof message.token !== 'string' || message.token.length > 80) { reply({ok:false}); return; }
     const keepNav=same&&lock.navigation; // a heartbeat never shortens a pending navigation window
-    await chrome.storage.session.set({railRunLock:{tabId:sender.tab.id,token:message.token,until:keepNav?Math.max(lock.until,Date.now()+35000):Date.now()+35000,...(keepNav?{navigation:lock.navigation}:{})}});
+    await chrome.storage.session.set({railRunLock:{tabId:sender.tab.id,token:message.token,documentId:sender.documentId||null,until:keepNav?Math.max(lock.until,Date.now()+35000):Date.now()+35000,...(keepNav?{navigation:lock.navigation}:{})}});
     reply({ok:true});
   }).catch(()=>reply({ok:false,reason:'The local run lock is unavailable.'}));
   return true;
@@ -165,3 +172,4 @@ chrome.tabs.onRemoved.addListener(tabId => {
     await chrome.storage.session.remove(statusKey(tabId));
   });
 });
+

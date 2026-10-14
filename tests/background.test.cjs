@@ -6,7 +6,7 @@ function setup(){
   const data={};let listener,removed;
   const chrome={storage:{session:{get:async k=>({[k]:data[k]}),set:async obj=>Object.assign(data,obj),remove:async k=>{delete data[k];}}},runtime:{onMessage:{addListener:fn=>listener=fn}},action:{onClicked:{addListener:()=>{}}},tabs:{onRemoved:{addListener:fn=>removed=fn},sendMessage:async()=>{}}};
   vm.runInNewContext(fs.readFileSync(require.resolve('../extension/background.js'),'utf8'),{chrome,URL,Date,Promise});
-  const request=(type,token,tab=1,site='https://eticket.railway.gov.bd/',extra={})=>new Promise(resolve=>listener({type,token,...extra},{url:site,tab:{id:tab}},resolve));
+  const request=(type,token,tab=1,site='https://eticket.railway.gov.bd/',extra={},documentId='doc1')=>new Promise(resolve=>listener({type,token,...extra},{url:site,tab:{id:tab},documentId},resolve));
   return {data,request,listener,removed};
 }
 test('parallel tabs and both official hosts get exactly one shared run lock',async()=>{
@@ -94,7 +94,8 @@ test('H1: a heartbeat from the old page never shortens a pending navigation wind
 test('L2: the same tab may replace its own stale lock; other tabs and pending resumes are still protected',async()=>{
   const s=setup();await s.request('acquire','old',1);
   assert.equal((await s.request('acquire','x',2)).ok,false,'another tab is refused');
-  assert.ok((await s.request('acquire','new',1)).ok,'same tab takes over');assert.equal(s.data.railRunLock.token,'new');
+  assert.equal((await s.request('acquire','new',1)).ok,false,'same document cannot steal an active run');
+  assert.ok((await s.request('acquire','new',1,undefined,{},'doc2')).ok,'new document in same tab takes over');assert.equal(s.data.railRunLock.token,'new');
   await s.request('navigate','new',1,undefined,{target,plan});
   assert.equal((await s.request('acquire','third',1)).ok,false,'not while a navigation waits to resume');
 });
@@ -121,3 +122,4 @@ test('v0.7.0: the panel can read the keys Chrome really assigned (a clashing sug
   // Chromium does not assign Alt+Shift+P (browser shortcut); measured with chrome.commands.getAll() in Chromium.
   assert.deepEqual(Object.values(manifest.commands).map(c=>c.suggested_key.default),['Alt+Shift+R','Alt+Shift+S','Alt+Shift+H']);
 });
+

@@ -37,7 +37,7 @@ test('diagnostics do not read account, password, OTP or hidden storage',()=>{
 test('checkout summary reads only coach, class and Railway seat identities',()=>{
  const f=fixture();f.location.pathname='/booking/train/trip-info';
  f.document.querySelector('main').innerHTML='<section><h2>JOURNEY DETAILS</h2><p>Coach: CHA</p><p>Seat Type: SNIGDHA</p><p>Seats: <strong>CHA-17</strong></p><input value="PRIVATE PERSON"><p>Mobile: 01700000000</p></section>';
- assert.deepEqual(f.adapter.checkoutSummary(),{seats:['CHA-17'],coach:'CHA',className:'SNIGDHA',readable:true});
+ assert.deepEqual(f.adapter.checkoutSummary(),{seats:['CHA-17'],coach:'CHA',className:'SNIGDHA',trainId:'',readable:true});
  const data=JSON.stringify(f.adapter.diagnostics());assert.ok(!data.includes('PRIVATE PERSON'));assert.ok(!data.includes('01700000000'));
 });
 test('checkout coach is read from the innermost label even without whitespace between elements',()=>{
@@ -45,3 +45,4 @@ test('checkout coach is read from the innermost label even without whitespace be
  f.document.querySelector('main').innerHTML='<div id="d"><p>Coach: GHA</p><p>Class: SNIGDHA</p><span>GHA-5</span><span>GHA-6</span></div>';
  const c=f.adapter.checkoutSummary();assert.equal(c.coach,'GHA');assert.equal(c.className,'SNIGDHA');assert.deepEqual(c.seats,['GHA-5','GHA-6']);
 });
+

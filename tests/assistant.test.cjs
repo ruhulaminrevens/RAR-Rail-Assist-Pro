@@ -15,7 +15,7 @@ async function harness(options={}){
   const chrome={storage:{local:{get:async k=>({[k]:storage[k]}),set:async x=>Object.assign(storage,x),remove:async k=>{delete storage[k];}}},runtime:{id:'test-extension',
     onMessage:{addListener:()=>{}},sendMessage:async message=>{messages.push(message);if(message.type==='claim_navigation')return options.claim||{ok:false};if(message.type==='acquire'&&options.deferAcquire)return new Promise(r=>{acquire=r;});return {ok:true};}
   }};
-  const context=vm.createContext({document,location,chrome,RRCore:C,RRAdapter:{...A,create:()=>f.adapter},RREngine:E,console:{warn:(...s)=>errors.push(s.join(' '))},Date:Clock,URL,Blob,crypto:{randomUUID:()=>`token-${++serial}`},HTMLSelectElement:window.HTMLSelectElement,Event:window.Event,performance:{now:()=>now},
+  const context=vm.createContext({document,location,chrome,RRCore:C,RRAdapter:{...A,create:()=>f.adapter},RREngine:E,RRTiming:require('../extension/timing'),console:{warn:(...s)=>errors.push(s.join(' '))},Date:Clock,URL,Blob,crypto:{randomUUID:()=>`token-${++serial}`},HTMLSelectElement:window.HTMLSelectElement,Event:window.Event,performance:{now:()=>now},
     MutationObserver:class{observe(){}},addEventListener:()=>{},setTimeout:(fn,ms)=>{const id=++serial;timers.set(id,{fn,at:now+ms,repeat:0});return id;},clearTimeout:id=>timers.delete(id),setInterval:(fn,ms)=>{const id=++serial;timers.set(id,{fn,at:now+ms,repeat:ms});return id;},clearInterval:id=>timers.delete(id)});
   const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));};
   vm.runInContext(fs.readFileSync(require.resolve('../extension/assistant.js'),'utf8'),context);await settle();
@@ -29,18 +29,19 @@ test('the complete panel boots with automatic journey and train options, without
 test('compact panel exposes phase, sticky actions and explicit XTR scope at normal zoom',async()=>{
  const h=await harness(),html=h.document.querySelector('rar-rail-assist').shadowRoot.innerHTML;
  assert.ok(h.$('phase'));assert.ok(h.$('includeExtra'));assert.equal(h.$('includeExtra').checked,false);
- assert.ok(html.includes(`Smart family booking · ${require('../extension/manifest.json').version}`));assert.match(html,/actionbar/);assert.match(html,/position:sticky/);assert.match(html,/max-height:calc\(100dvh - 20px\)/);
+ assert.ok(html.includes(`Pro · Smart family booking · ${require('../extension/manifest.json').version}`));assert.match(html,/actionbar/);assert.match(html,/position:sticky/);assert.match(html,/max-height:calc\(100dvh - 20px\)/);
  assert.equal(h.$('miniAction').textContent,'Run');assert.equal(h.$('miniAction').disabled,false);
  // Signal-lamp tones are static colours; no animation loop is added to the page.
- assert.match(html,/data-tone="go"\] \.lamp/);assert.match(html,/data-tone="stop"\] \.lamp/);assert.doesNotMatch(html,/@keyframes/);
- assert.match(html,/prefers-reduced-motion:reduce/);assert.match(html,/prefers-color-scheme:dark/);
+ assert.match(html,/data-tone="go"\] \.phase/);assert.match(html,/data-tone="stop"\] \.phase/);assert.doesNotMatch(html,/@keyframes/);
+ assert.match(html,/prefers-reduced-motion:reduce/);assert.match(html,/prefers-reduced-transparency:reduce/);assert.doesNotMatch(html,/prefers-color-scheme:dark/);
  assert.doesNotMatch(html,/সাইটে login করে একবার সাধারণ Search দিন। নিচে ট্রেন ও সিটের পছন্দ বেছে নিন।/);assert.equal(h.$('pageHint'),null);
  assert.doesNotMatch(html,/একই বগিতে অন্তত একটি পাশাপাশি জোড়া/);assert.doesNotMatch(html,/সিট select হওয়া purchased ticket নয়/);assert.doesNotMatch(html,/সাইটের notice আপনি নিজে পড়বেন/);
  assert.match(h.$('minCount').options[h.$('minCount').options.length-1].textContent,/সব 2টিই লাগবে/);
- // Seat picker buttons drive the same count setting.
- const four=h.document.querySelector('rar-rail-assist').shadowRoot.querySelector('#seatPicker button[data-n="4"]');four.onclick();
- assert.equal(h.$('count').value,'4');assert.equal(four.getAttribute('aria-checked'),'true');assert.equal(h.$('minCount').options.length,3);
- assert.equal(h.$('autoRetry').checked,true);assert.equal(h.$('sound').checked,true);
+ // The visible count dropdown drives the established count/minimum behavior.
+ h.$('count').value='4';h.$('count').onchange();
+ assert.equal(h.$('count').value,'4');assert.equal(h.$('minCount').options.length,3);assert.equal(h.$('advancedBox').hasAttribute('open'),false);
+ assert.equal(h.$('autoRetry').checked,true);assert.equal(h.$('autoRetry').disabled,true);assert.equal(h.$('sound').checked,true);
+ h.choose();assert.equal(h.$('autoRetry').checked,true);assert.equal(h.$('autoRetry').disabled,false); // Pro: specific-train retry on by default
 });
 test('Run button drives the integrated adapter and engine to official Continue handoff',async()=>{
   const h=await harness();h.choose();await h.$('run').onclick();await h.settle();assert.deepEqual(h.errors,[]);assert.deepEqual(h.calls,['seat:GA-1','seat:GA-2','continue'],h.$('status').textContent);assert.match(h.$('status').textContent,/GA-1, GA-2/);assert.equal(h.$('run').disabled,true);assert.ok(h.messages.some(m=>m.type==='release'));
@@ -69,3 +70,4 @@ test('direct checkout load shows handoff status and disables all booking control
  assert.equal(h.$('bookingSetup').hidden,true);assert.equal(h.$('checkoutCard').hidden,false);assert.equal(h.$('actionbar').hidden,true);assert.equal(h.$('miniAction').hidden,true);assert.equal(h.$('miniStop').hidden,true);
  assert.match(h.$('status').textContent,/Checkout/);assert.ok(!h.$('status').textContent.includes('login'));assert.deepEqual(h.calls,[]);
 });
+

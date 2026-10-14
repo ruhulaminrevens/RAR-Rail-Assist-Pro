@@ -10,6 +10,7 @@
   function seatRange(count,minCount=count,mode='family') {
     const requested=quantity(count),minimum=quantity(minCount);
     if(minimum>requested)throw new Error('Minimum seats cannot exceed requested seats.');
+    if(mode==='solo'&&(requested!==1||minimum!==1))throw new Error('Single-seat mode requires exactly one seat.');
     if(mode==='family'&&minimum<2)throw new Error('Family mode requires at least two seats.');
     if(mode!=='family'&&minimum!==requested)throw new Error('Quantity fallback requires family mode.');
     return {requested,minimum};
@@ -29,7 +30,8 @@
   function chooseSeats(input, count, mode = 'prefer_adjacent', opts = {}) {
     const n = quantity(count);
     if(mode==='family'&&n<2)throw new Error('Family mode requires 2–4 seats.');
-    if (!['adjacent','prefer_adjacent','same_coach','family'].includes(mode)) throw new Error('Unknown seating preference.');
+    if(mode==='solo'&&n!==1)throw new Error('Single-seat mode requires exactly one seat.');
+    if (!['adjacent','prefer_adjacent','same_coach','family','solo'].includes(mode)) throw new Error('Unknown seating preference.');
     if (!input.length) throw new Error('No readable seats in the mapped coach.');
     const seats = input.map(s => ({...s}));
     if (new Set(seats.map(s => s.coach)).size !== 1 || !seats[0].coach) throw new Error('The map must identify exactly one coach.');
@@ -40,6 +42,11 @@
     if (available.length < n) throw new Error(`Only ${available.length} readable available seats; ${n} requested.`);
     const h = median(seats.map(s=>s.h));
     const w = median(seats.map(s=>s.w));
+    if(mode==='solo'){
+      const preference=rowPreference(seatLayout(seats,h),h);
+      const seat=available.slice().sort((a,b)=>preference.risk(a)-preference.risk(b)||a.y-b.y||a.x-b.x||a.id.localeCompare(b.id))[0];
+      return {seats:[seat],kind:'solo',pair:[],adjacentPairs:0,preference:preference.summary([seat])};
+    }
     if (mode === 'family') return familyGroup(seats, available, n, h, w, opts.maxRows);
     const rows = [];
     for (const s of seats.sort((a,b)=>a.y-b.y || a.x-b.x)) {
@@ -60,23 +67,6 @@
       }
     }
     if (groups.length) return {seats:groups[0],kind:'adjacent',pair:n>=2?groups[0].slice(0,2).map(s=>s.id):[]};
-    if (mode === 'family') {
-      // Every candidate starts with a geometric pair; the first two clicks secure that pair.
-      const pairs = adjacentPairs(seats).filter(g=>g.every(s=>s.state==='available'));
-      if(!pairs.length)throw new Error('Family rule: পাশাপাশি ২টি সিট পাওয়া যায়নি। No seats were clicked.');
-      let best=null;
-      for(const pair of pairs){
-        const rest=available.filter(s=>!pair.some(p=>p.id===s.id)).sort((a,b)=>{
-          const distance=s=>Math.min(...pair.map(p=>Math.abs(s.y-p.y)/h*2+Math.abs(s.x-p.x)/w));
-          return distance(a)-distance(b)||a.y-b.y||a.x-b.x||a.id.localeCompare(b.id);
-        }).slice(0,n-2);
-        const g=[...pair,...rest];
-        const span=(Math.max(...g.map(s=>s.y))-Math.min(...g.map(s=>s.y)))/h*2+
-          (Math.max(...g.map(s=>s.x))-Math.min(...g.map(s=>s.x)))/w;
-        if(!best||span<best.score)best={score:span,seats:g};
-      }
-      return {seats:best.seats,kind:'family_pair',pair:best.seats.slice(0,2).map(s=>s.id)};
-    }
     if (mode === 'adjacent') throw new Error('No adjacent group on one side of the aisle. No seats were clicked.');
     // Prefer a compact cluster in this one coach. This is a heuristic, not a cabin-layout proof.
     let best = null;
@@ -92,46 +82,100 @@
   }
   /* Family choice inside ONE coach. Every candidate starts with a geometric same-side pair (clicked first).
      Among all candidates it prefers, in order: more adjacent pairs inside the group (e.g. 2+2 or a full row
-     run), then the most compact group, then the front-most / left-most option. Feasibility is unchanged:
+     run), fewer seats in end rows / unusually wide internal gap rows, then the most compact group,
+     then the top-most / left-most option. The row preference is soft; no seat is excluded by it.
+     It does not infer physical seat direction. With no maxRows constraint:
      a group exists exactly when an available pair exists and at least n seats are available.
      maxRows (optional, user setting "কাছাকাছি সারিতে"): every seat of the group must lie within that many
      consecutive seat rows of this map (2 = the same row or the row in front/behind). Rows are read from the
      geometry of all seats in the map, so booked seats keep the row structure. */
-  function seatRows(seats, h) {
+  function seatLayout(seats, h) {
     const centers = [...new Set(seats.map(s => s.y + s.h/2))].sort((a,b)=>a-b), rows = [];
-    for (const c of centers) { if (!rows.length || c - rows[rows.length-1].last > h*0.4) rows.push({last:c}); else rows[rows.length-1].last = c; }
+    for (const c of centers) {
+      if (!rows.length || c - rows[rows.length-1].last > h*0.4) rows.push({last:c,centers:[c],items:[]});
+      else { const row=rows[rows.length-1]; row.last=c; row.centers.push(c); }
+    }
     const rowOf = new Map();
-    for (const s of seats) { const c = s.y + s.h/2; let i = 0; while (i < rows.length-1 && c > rows[i].last + 1e-6) i++; rowOf.set(s.id, i); }
-    return rowOf;
+    for (const s of seats) { const c = s.y + s.h/2; let i = 0; while (i < rows.length-1 && c > rows[i].last + 1e-6) i++; rowOf.set(s.id, i); rows[i].items.push(s); }
+    for (const row of rows) row.cy=median(row.centers);
+    return {rowOf,rows};
+  }
+  function seatRows(seats, h) { return seatLayout(seats,h).rowOf; }
+  function rowPreference(layout,h) {
+    const {rows,rowOf}=layout,endRows=new Set([0,rows.length-1]),gapRows=new Set();
+    // A sparse terminal stub (e.g. the single last seat in the 55-seat map) belongs to the end zone
+    // together with the preceding row. Read ALL seats, not just the currently available ones.
+    if(rows.length>=3){
+      const width=median(rows.map(r=>r.items.length));
+      if(rows[0].items.length<=width/2)endRows.add(1);
+      if(rows[rows.length-1].items.length<=width/2)endRows.add(rows.length-2);
+    }
+    // Require several ordinary row spacings before identifying a gap. Uniform maps do not acquire
+    // an invented middle/facing zone. The extra-height threshold tolerates small rendering jitter.
+    if(rows.length>=5){
+      const gaps=rows.slice(1).map((r,i)=>r.cy-rows[i].cy),pitch=median(gaps);
+      for(let i=1;i<gaps.length-1;i++)if(gaps[i]>=pitch*1.65&&gaps[i]-pitch>=h*0.6){gapRows.add(i);gapRows.add(i+1);}
+    }
+    const end=s=>endRows.has(rowOf.get(s.id)),gap=s=>gapRows.has(rowOf.get(s.id));
+    return {risk:s=>Number(end(s)||gap(s)),summary:g=>({deprioritizedSeats:g.filter(s=>end(s)||gap(s)).length,endRowSeats:g.filter(end).length,wideGapSeats:g.filter(gap).length})};
   }
   function familyGroup(seats, available, n, h, w, maxRows = null) {
     const pairs = adjacentPairs(seats).filter(g=>g.every(s=>s.state==='available'));
     if (!pairs.length) throw new Error('Family rule: পাশাপাশি ২টি সিট পাওয়া যায়নি। No seats were clicked.');
-    const key = (a,b) => a.id < b.id ? a.id + '\u0000' + b.id : b.id + '\u0000' + a.id;
-    const linked = new Set(pairs.map(([a,b]) => key(a,b)));
-    const adjacency = g => { let c = 0; for (let i=0;i<g.length;i++) for (let j=i+1;j<g.length;j++) if (linked.has(key(g[i],g[j]))) c++; return c; };
-    const span = g => (Math.max(...g.map(s=>s.y))-Math.min(...g.map(s=>s.y)))/h*2 + (Math.max(...g.map(s=>s.x))-Math.min(...g.map(s=>s.x)))/w;
-    const distance = (s,pair) => Math.min(...pair.map(p=>Math.abs(s.y-p.y)/h*2+Math.abs(s.x-p.x)/w));
-    const rowOf = maxRows ? seatRows(seats, h) : null;
-    const close = g => !rowOf || Math.max(...g.map(s=>rowOf.get(s.id))) - Math.min(...g.map(s=>rowOf.get(s.id))) < maxRows;
+    const linked = new Map(available.map(s=>[s,new Set()]));
+    for(const [a,b]of pairs){linked.get(a).add(b);linked.get(b).add(a);}
+    const adjacency = g => { let c = 0; for (let i=0;i<g.length;i++) for (let j=i+1;j<g.length;j++) if (linked.get(g[i]).has(g[j])) c++; return c; };
+    const span = g => {
+      let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+      for(const s of g){minX=Math.min(minX,s.x);maxX=Math.max(maxX,s.x);minY=Math.min(minY,s.y);maxY=Math.max(maxY,s.y);}
+      return (maxY-minY)/h*2+(maxX-minX)/w;
+    };
+    // Smallest k items under a strict total order, in that order: identical to items.sort(cmp).slice(0,k), without
+    // sorting the whole coach for every pair (the comparator ends in the unique seat id).
+    const topK = (items,k,cmp) => { const out=[];
+      for(const s of items){ const full=out.length>=k; if(full&&cmp(s,out[k-1])>=0)continue;
+        let i=full?k-1:out.length; while(i>0&&cmp(s,out[i-1])<0)i--; out.splice(i,0,s); if(out.length>k)out.pop(); }
+      return out; };
+    const layout=seatLayout(seats,h),{rowOf}=layout,preference=rowPreference(layout,h);
+    const risks=new Map(available.map(s=>[s,preference.risk(s)]));
+    const close = g => {
+      if(!maxRows)return true;
+      let lo=Infinity,hi=-Infinity;for(const s of g){const row=rowOf.get(s.id);lo=Math.min(lo,row);hi=Math.max(hi,row);}
+      return hi-lo<maxRows;
+    };
     let best = null, tooFar = 0;
     const consider = (g, order) => {
       if (!close(g)) { tooFar++; return; }
-      const a = adjacency(g), sp = span(g);
-      if (!best || a > best.a || (a === best.a && (sp < best.sp - 1e-9 || (Math.abs(sp-best.sp) <= 1e-9 && order < best.order)))) best = {a, sp, order, seats: g};
+      const a = adjacency(g);if(best&&a<best.a)return;
+      const risk=g.reduce((sum,s)=>sum+risks.get(s),0);if(best&&a===best.a&&risk>best.risk)return;
+      const sp = span(g);
+      if (!best || a > best.a || (a === best.a && (risk < best.risk || (risk === best.risk &&
+        (sp < best.sp - 1e-9 || (Math.abs(sp-best.sp) <= 1e-9 && order < best.order)))))) best = {a,risk,sp,order,seats:g};
     };
     pairs.forEach((pair, pi) => {
       if (n === 2) { consider(pair, pi); return; }
-      const rest = available.filter(s=>!pair.includes(s)).sort((a,b) =>
-        distance(a,pair)-distance(b,pair) || a.y-b.y || a.x-b.x || a.id.localeCompare(b.id)).slice(0, 8);
-      if (rest.length < n-2) return;
+      // Eligible extras first (row constraint applied BEFORE any shortlist), then the shortlists.
+      const [p,q]=pair,pr=maxRows?Math.min(rowOf.get(p.id),rowOf.get(q.id)):0,qr=maxRows?Math.max(rowOf.get(p.id),rowOf.get(q.id)):0;
+      const remaining=[],distances=new Map();
+      for(const s of available){
+        if(s===p||s===q)continue;
+        if(maxRows){const r=rowOf.get(s.id);if(Math.max(qr,r)-Math.min(pr,r)>=maxRows)continue;}
+        remaining.push(s);distances.set(s,Math.min(Math.abs(s.y-p.y)/h*2+Math.abs(s.x-p.x)/w,Math.abs(s.y-q.y)/h*2+Math.abs(s.x-q.x)/w));
+      }
+      const byDistance=(a,b)=>distances.get(a)-distances.get(b)||a.y-b.y||a.x-b.x||a.id.localeCompare(b.id);
+      // Retain nearby candidates and also preferred-row candidates: a nearby end/gap cluster must
+      // not hide a valid ordinary-row alternative behind the old eight-seat shortlist.
+      const rest=[...new Set([...topK(remaining,8,byDistance),...topK(remaining,8,(a,b)=>risks.get(a)-risks.get(b)||byDistance(a,b))])];
+      if (rest.length < n-2) { if(maxRows)tooFar++; return; }
       const combos = n === 3 ? rest.map(s=>[s]) : rest.flatMap((s,i) => rest.slice(i+1).map(t=>[s,t]));
       combos.forEach((c, ci) => consider([...pair, ...c.slice().sort((a,b)=>a.y-b.y || a.x-b.x)], pi*1000 + ci));
+      // Check every disjoint pair as a 2+2 group, even if it falls beyond the shortlists.
+      if(n===4)for(let qi=pi+1;qi<pairs.length;qi++)if(pairs[qi].every(s=>!pair.includes(s)))consider([...pair,...pairs[qi]],pi*1000+200+qi);
     });
     if (!best && tooFar) throw new Error(`Family rule: ${n}টি সিট কাছাকাছি সারিতে (একই বা পাশের সারি) পাওয়া যায়নি।`);
     if (!best) throw new Error(`Only ${available.length} readable available seats; ${n} requested.`);
     const oneRow = best.seats.every(s => Math.abs((s.y+s.h/2)-(best.seats[0].y+best.seats[0].h/2)) <= h*0.4);
-    return {seats: best.seats, kind: best.a === n-1 && oneRow ? 'adjacent' : 'family_pair', pair: best.seats.slice(0,2).map(s=>s.id), adjacentPairs: best.a};
+    return {seats: best.seats, kind: best.a === n-1 && oneRow ? 'adjacent' : 'family_pair', pair: best.seats.slice(0,2).map(s=>s.id), adjacentPairs: best.a,preference:preference.summary(best.seats)};
   }
   function adjacentPairs(seats){
     if(!seats.length)return [];
@@ -146,7 +190,24 @@
   }
   function familyPairValid(items,ids){
     const chosen=new Set(ids);
+    if(chosen.size===2){
+      const pair=items.filter(s=>chosen.has(s.id)).sort((a,b)=>a.x-b.x);
+      if(pair.length!==2)return false;
+      const [a,b]=pair,h=median(items.map(s=>s.h)),w=median(items.map(s=>s.w));
+      return a.coach===b.coach&&b.x>=a.x+a.w&&b.x-(a.x+a.w)<=w*0.65&&
+        Math.abs(a.y+a.h/2-(b.y+b.h/2))<=h*0.4&&
+        !items.some(c=>c!==a&&c!==b&&c.x>a.x&&c.x<b.x&&Math.abs(c.y+c.h/2-(a.y+a.h/2))<=h*0.4);
+    }
     return adjacentPairs(items).some(p=>p.every(s=>chosen.has(s.id)));
+  }
+  function familyGroupValid(items,ids,pair,maxRows=null){
+    if(ids.length<2||ids.length>4||new Set(ids).size!==ids.length)return false;
+    const wanted=new Set(ids),group=items.filter(s=>wanted.has(s.id));
+    if(group.length!==ids.length||new Set(group.map(s=>s.coach)).size!==1||
+      group.some(s=>![s.x,s.y,s.w,s.h].every(Number.isFinite)||s.w<=0||s.h<=0)||!familyPairValid(items,pair))return false;
+    if(!maxRows)return true;
+    const rowOf=seatRows(items,median(items.map(s=>s.h))),rows=group.map(s=>rowOf.get(s.id));
+    return Math.max(...rows)-Math.min(...rows)<maxRows;
   }
   function dhakaTime(date,time) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}(:\d{2})?$/.test(time)) throw new Error('Enter a release date and time.');
@@ -167,7 +228,8 @@
     for (const s of ok) { lo = Math.max(lo, s.date - s.recv); hi = Math.min(hi, s.date + 1000 - s.sent); }
     if (lo <= hi) return {offset: Math.round((lo + hi) / 2), uncertainty: Math.round((hi - lo) / 2), samples: ok.length, method: 'interval'};
     const mids = ok.map(s => s.date + 500 - (s.sent + s.recv) / 2).sort((a, b) => a - b);
-    return {offset: Math.round(mids[Math.floor(mids.length / 2)]), uncertainty: Math.round(500 + Math.max(...ok.map(s => s.recv - s.sent)) / 2), samples: ok.length, method: 'median'};
+    const offset=Math.round(mids[Math.floor(mids.length / 2)]);
+    return {offset,uncertainty:Math.ceil(500+Math.max(...ok.map(s=>Math.abs(s.date+500-(s.sent+s.recv)/2-offset)+(s.recv-s.sent)/2))),samples:ok.length,method:'median'};
   }
   function gate(now,target,fired,visible,lateLimit=2000) {
     if (fired) return 'done';
@@ -178,7 +240,8 @@
   function isProtectedAction(text) {
     return /\b(pay|payment|confirm|purchase now|login|log in|sign in|agree|accept|otp|captcha|verify|refund|cancel ticket)\b|পেমেন্ট|পরিশোধ|শর্ত|ওটিপি|ক্যাপচা/i.test(norm(text));
   }
-  const api = {norm,quantity,seatRange,chooseSeatRange,chooseSeats,adjacentPairs,familyPairValid,dhakaTime,serverOffset,gate,isProtectedAction};
+  const api = {norm,quantity,seatRange,chooseSeatRange,chooseSeats,adjacentPairs,familyPairValid,familyGroupValid,dhakaTime,serverOffset,gate,isProtectedAction};
   root.RRCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
+

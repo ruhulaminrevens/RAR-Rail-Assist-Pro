@@ -1,51 +1,7 @@
-// Full content-script execution in a DOM model, not a browser rendering test.
-const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs'),vm=require('node:vm');
-const C=require('../extension/core.js'),A=require('../extension/site-adapter.js'),E=require('../extension/engine.js');const {fixture}=require('./fixture.cjs');
-async function harness(options={}){
-  const contentListeners=[];
-  const f=fixture({url:options.url,maps:options.maps,advertisedCounts:options.advertisedCounts,extraDialog:options.extraDialog,classBoxes:options.classBoxes,open:options.open,afterSeat:options.afterSeat}),messages=[],errors=[],timers=new Map(),storage={...options.storage};let serial=0,now=Date.parse('2026-09-13T01:59:00Z'),pointTarget,acquire;
-  const {window,document}=f;
-  if(options.checkoutHtml)document.querySelector('main').innerHTML=options.checkoutHtml;
-  const proto=window.HTMLSelectElement.prototype,original=Object.getOwnPropertyDescriptor(proto,'value');
-  if(!original.set)Object.defineProperty(proto,'value',{configurable:true,get:original.get,set(value){for(const o of this.querySelectorAll('option'))o.removeAttribute('selected');const o=[...this.querySelectorAll('option')].find(o=>o.value===String(value));if(o)o.setAttribute('selected','');}});
-  window.HTMLElement.prototype.getBoundingClientRect=function(){return f.rect(this);};
-  window.HTMLElement.prototype.scrollIntoView=function(){pointTarget=this;};
-  // options.viewport: a real viewport with the site's fixed header on top (it covers whatever has not been centred).
-  let header=null;if(options.viewport){header=document.createElement('header');header.className='new-header';document.body.prepend(header);}
-  document.elementFromPoint=()=>pointTarget??header;
-  Object.defineProperty(document,'visibilityState',{value:'visible',writable:true});
-  if(options.maps)document.querySelector('#select-bogie').addEventListener('change',e=>f.select(e.target.value));
-  const location=f.location;location.assign=value=>messages.push({type:'assigned',target:value});location.reload=()=>messages.push({type:'reload'});
-  class Clock extends Date{static now(){return now;}}
-  const chrome={storage:{local:{get:async k=>({[k]:storage[k]}),set:async x=>Object.assign(storage,x),remove:async k=>{delete storage[k];}}},runtime:{id:'test-extension',
-    onMessage:{addListener:fn=>contentListeners.push(fn)},sendMessage:async message=>{messages.push(message);if(message.type==='claim_navigation')return options.claim||{ok:false};if(message.type==='acquire'&&options.deferAcquire)return new Promise(r=>{acquire=r;});return {ok:true};}
-  }};
-  const session=options.session||{};let backgroundListener;const mutations=[],pendingWrites=[];
-  const clone=v=>structuredClone(v);
-  chrome.storage.session={get:async k=>clone({[k]:session[k]}),set:async obj=>{
-    if(options.deferTiming&&Object.keys(obj).some(k=>k.startsWith('railTimingTab:')))await new Promise(r=>pendingWrites.push(r));
-    Object.assign(session,clone(obj));
-  },remove:async k=>{delete session[k];}};
-  const workerChrome={storage:chrome.storage,runtime:{onMessage:{addListener:f=>backgroundListener=f}},action:{onClicked:{addListener(){}}},tabs:{onRemoved:{addListener(){}},sendMessage:async()=>{}},
-    ...(options.commands?{commands:{onCommand:{addListener(){}},getAll:async()=>options.commands}}:{})};
-  vm.runInNewContext(fs.readFileSync(require.resolve('../extension/background.js'),'utf8'),{chrome:workerChrome,URL,Date:Clock,Promise});
-  chrome.runtime.sendMessage=message=>{messages.push(message);return new Promise(resolve=>{
-    const handled=backgroundListener(message,{url:location.href,tab:{id:options.tabId||1},documentId:'source-doc'},resolve);
-    if(!handled)resolve({ok:false});
-  });};
-  const T=require('../extension/timing.js');
-  const fetchCalls=[];
-  const fetch=options.serverSkew===undefined?undefined:async(url,init)=>{fetchCalls.push({url:String(url),method:init?.method,credentials:init?.credentials});
-    return {headers:{get:k=>k.toLowerCase()==='date'?new Date(Math.floor((now+options.serverSkew)/1000)*1000).toUTCString():null}};};
-  const context=vm.createContext({fetch,document,location,chrome,RRCore:C,RRAdapter:{...A,create:()=>f.adapter},RREngine:E,RRTiming:T,navigator:{userAgent:'synthetic-full-integration'},innerWidth:options.viewport?.w,innerHeight:options.viewport?.h,console:{warn:(...s)=>errors.push(s.join(' '))},Date:Clock,URL,Blob,crypto:{randomUUID:()=>`token-${++serial}`},HTMLSelectElement:window.HTMLSelectElement,Event:window.Event,performance:{now:()=>now},
-    MutationObserver:class{constructor(cb){this.cb=cb;}observe(){mutations.push(this);}disconnect(){this.dead=true;}},addEventListener:()=>{},setTimeout:(fn,ms)=>{const id=++serial;timers.set(id,{fn,at:now+ms,repeat:0});return id;},clearTimeout:id=>timers.delete(id),setInterval:(fn,ms)=>{const id=++serial;timers.set(id,{fn,at:now+ms,repeat:ms});return id;},clearInterval:id=>timers.delete(id)});
-  const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));};
-  vm.runInContext(fs.readFileSync(require.resolve('../extension/assistant.js'),'utf8'),context);await settle();
-  const shadow=document.querySelector('rar-rail-assist')?.shadowRoot,$=id=>shadow.getElementById(id);
-  const choose=()=>{$('train').value='771';$('train').onchange();};
-  return {...f,$,chrome,fetchCalls,command:name=>contentListeners.forEach(fn=>fn({type:'command',command:name})),messages,errors,storage,session,choose,settle,pendingWrites,mutate:()=>mutations.filter(m=>!m.dead).forEach(m=>m.cb([])),resolveAcquire:()=>acquire({ok:true}),advance:async ms=>{now+=ms;const due=[...timers.entries()].filter(([,t])=>t.at<=now);for(const [id,t]of due){if(!timers.has(id))continue;timers.delete(id);if(t.repeat)timers.set(id,{...t,at:now+t.repeat});await t.fn();}await settle();}};
-}
-
+// Integration tests for the shipped panel and serialized background.
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const C=require('../extension/core'),A=require('../extension/site-adapter'),E=require('../extension/engine');
+const {fixture}=require('./fixture.cjs'),{harness}=require('./harness.cjs');
 test('family panel uses real worker: selection, dispatch, handoff and export ownership',async()=>{
  const h=await harness();h.choose();await h.$('run').onclick();await h.settle();
  assert.deepEqual(h.errors,[]);assert.deepEqual(h.calls,['seat:GA-1','seat:GA-2','continue']);
@@ -55,7 +11,7 @@ test('family panel uses real worker: selection, dispatch, handoff and export own
 });
 test('legacy loose seating preferences are migrated to mandatory pair',async()=>{
  const h=await harness({storage:{'rarRailAuto2:eticket.railway.gov.bd':{mode:'same_coach',count:4}}});
- assert.equal(h.$('mode').value,'family');assert.equal(h.$('count').value,'4');assert.equal(h.$('mode').options.length,1);
+ assert.equal(h.$('mode').value,'family');assert.equal(h.$('count').value,'4');assert.equal(h.$('mode').disabled,true);
 });
 test('actual Stop cancels in-flight preparation and late writes cannot arm',async()=>{
  const h=await harness({deferTiming:true});h.choose();await h.$('run').onclick();await h.settle();
@@ -171,17 +127,17 @@ test('checkout reconciles Railway seats with the prepared run and warns on misma
 // --- v0.6.0: Auto Retry, Continue navigation (M4) and Arm checklist ---
 const KEY='rarRailAuto2:eticket.railway.gov.bd';
 test('Auto Retry: no acceptable group → fresh search of the same journey after the wait, with the next attempt number',async()=>{
- const h=await harness({maps:{GA:['available','booked','available']},storage:{[KEY]:{count:2,minCount:2,retryEvery:3}}});
+ const h=await harness({maps:{GA:['available','booked','available']},storage:{[KEY]:{autoRetry:true,count:2,minCount:2,retryEvery:3}}});
  h.choose();await h.$('run').onclick();await h.settle();
  assert.deepEqual(h.calls,[]);assert.equal(h.$('phase').textContent,'আবার চেষ্টা');assert.equal(h.$('status').classList.contains('error'),false);
  assert.equal(h.messages.filter(m=>m.type==='navigate').length,0);
  await h.advance(3000);
  const nav=h.messages.filter(m=>m.type==='navigate');assert.equal(nav.length,1,h.$('status').textContent);
- assert.equal(nav[0].plan.retry.attempt,2);assert.equal(nav[0].plan.refreshAtStart,false);assert.equal(h.messages.filter(m=>m.type==='assigned').length,1);
+ assert.equal(nav[0].plan.retry.attempt,2);assert.equal(nav[0].plan.refreshAtStart,false);assert.equal(h.messages.filter(m=>m.type==='reload').length,1);
  assert.deepEqual(h.calls,[]);
 });
 test('Auto Retry: Stop during the wait ends the run with no further search',async()=>{
- const h=await harness({maps:{GA:['available','booked','available']},storage:{[KEY]:{retryEvery:5}}});
+ const h=await harness({maps:{GA:['available','booked','available']},storage:{[KEY]:{autoRetry:true,retryEvery:5}}});
  h.choose();await h.$('run').onclick();await h.settle();await h.$('stop').onclick();await h.settle();await h.advance(10000);
  assert.equal(h.messages.filter(m=>m.type==='navigate').length,0);assert.match(h.$('status').textContent,/Stopped/);assert.deepEqual(h.calls,[]);
 });
@@ -210,7 +166,7 @@ test('M4: the hidden event of the expected Continue navigation does not turn a s
 });
 test('Arm checklist lists what is missing and enables Arm only when the required items pass',async()=>{
  const h=await harness();h.$('armBox').open=true;h.$('read').onclick();await h.settle();
- assert.match(h.$('checklist').textContent,/একটি ট্রেন বাছুন/);assert.equal(h.$('arm').disabled,true);
+ assert.match(h.$('checklist').textContent,/একটি ট্রেন অথবা ছাড়ার সময় বাছুন/);assert.equal(h.$('arm').disabled,true);
  h.choose();await h.settle();h.$('read').onclick();await h.settle();
  assert.match(h.$('checklist').textContent,/ট্রেন 771 বাছা হয়েছে/);assert.match(h.$('checklist').textContent,/Release 08:00:00/);assert.equal(h.$('arm').disabled,false);
 });
@@ -229,18 +185,18 @@ test('Arm checklist sees the official site header account menu as a login (v0.7.
 });
 
 // --- v0.6.1: no-ticket refresh, hidden-tab pause/resume, stale blocker status, opt-in disclaimer ---
-const noTickets={open:false,classBoxes:{SNIGDHA:{total:0},S_CHAIR:{total:0}}};
+const noTickets={open:false,classBoxes:{SNIGDHA:{total:0},S_CHAIR:{total:0}},storage:{[KEY]:{autoRetry:true}}};
 const hide=(h,state='hidden')=>{h.document.visibilityState=state;h.document.dispatchEvent(new h.window.Event('visibilitychange'));};
 test('v0.6.1: a class with no online ticket is searched again after the retry wait, without any page click',async()=>{
- const h=await harness({...noTickets,storage:{[KEY]:{retryEvery:3}}});
+ const h=await harness({...noTickets,storage:{[KEY]:{autoRetry:true,retryEvery:3}}});
  h.choose();await h.$('run').onclick();await h.settle();
  assert.match(h.$('status').textContent,/online টিকিট নেই/);assert.equal(h.$('phase').textContent,'আবার চেষ্টা');
  await h.advance(3000);
  assert.equal(h.messages.filter(m=>m.type==='navigate').length,1,h.$('status').textContent);
- assert.equal(h.messages.filter(m=>m.type==='assigned').length,1);assert.deepEqual(h.calls,[]);
+ assert.equal(h.messages.filter(m=>m.type==='reload').length,1);assert.deepEqual(h.calls,[]);
 });
 test('v0.6.1: hiding the tab during the retry wait pauses (lock released) and showing it resumes with a fresh search',async()=>{
- const h=await harness({...noTickets,storage:{[KEY]:{retryEvery:5}}});
+ const h=await harness({...noTickets,storage:{[KEY]:{autoRetry:true,retryEvery:5}}});
  h.choose();await h.$('run').onclick();await h.settle();
  hide(h);await h.settle();
  assert.equal(h.$('phase').textContent,'বিরতি');assert.match(h.$('status').textContent,/বিরতিতে/);
@@ -311,11 +267,13 @@ test('v0.6.1: after an extension reload the old copy retires quietly and asks fo
  await h.$('run').onclick();await h.advance(1000);hide(h);await h.settle();
  assert.equal(h.messages.length,before);assert.deepEqual(h.errors,[]);assert.deepEqual(h.calls,[]);
 });
-test('v0.6.1: the target is the full count in one coach by default; old saved minimums move to it once',async()=>{
+test('Pro: full count by default; minimums saved before Pro v0.6.1 move to it once; later minimums stay',async()=>{
  const fresh=await harness();assert.equal(fresh.$('count').value,'2');assert.equal(fresh.$('minCount').value,'2');
- const old=await harness({storage:{[KEY]:{count:4,minCount:2}}});await old.settle();
- assert.equal(old.$('minCount').value,'4');assert.equal(old.storage[KEY].minCount,4);assert.equal(old.storage[KEY].minRule,'full-v061');
- assert.match(old.$('retryNote').textContent,/4টি সিটই, সবগুলো একই বগিতে/);assert.match(old.$('preflight').textContent,/সব একই বগিতে কাছাকাছি সারিতে \(কমানো হবে না\)/);
+ const legacy=await harness({storage:{[KEY]:{count:4,minCount:2}}});await legacy.settle();
+ assert.equal(legacy.$('minCount').value,'4');assert.equal(legacy.storage[KEY].minCount,4);assert.equal(legacy.storage[KEY].minRule,'full-v061');
+ const old=await harness({storage:{[KEY]:{count:4,minCount:2,minRule:'full-v061'}}});await old.settle();
+ assert.equal(old.$('minCount').value,'2');
+ assert.match(old.$('retryNote').textContent,/সব সিট সবসময় একই বগিতে/);assert.match(old.$('preflight').textContent,/কমপক্ষে 2টি/);
  // A lower minimum chosen after the move stays, and the text says every seat is still in one coach.
  old.$('minCount').value='3';old.$('minCount').onchange();assert.equal(old.storage[KEY].minCount,3);
  assert.match(old.$('retryNote').textContent,/কখনো দুই বগিতে ভাগ হয় না/);
@@ -338,7 +296,7 @@ test('v0.7.0: backup choices list every train · class on the page and a backup 
  const values=[...h.$('backup1').options].map(o=>o.value);
  assert.deepEqual(values,['','771|S_CHAIR','705|SNIGDHA']);
  h.$('backup1').value='771|S_CHAIR';h.$('backup1').onchange();
- assert.deepEqual(JSON.parse(JSON.stringify(h.storage[KEY].backups)),[{trainId:'771',className:'S_CHAIR'}]);assert.match(h.$('preflight').textContent,/Backup: 771 · S_CHAIR/);
+ assert.deepEqual(JSON.parse(JSON.stringify(h.storage[KEY].backups)),[{trainId:'771',className:'S_CHAIR'}]);assert.match(h.$('advancedState').textContent,/Backup 1/);assert.equal(h.$('backup1').value,'771|S_CHAIR');
  assert.equal(h.$('backupCount').textContent,'· 1টি');
  await h.$('run').onclick();for(let i=0;i<10&&!h.calls.includes('continue');i++)await h.advance(200);
  assert.equal(h.calls[0],'book:S_CHAIR');assert.ok(h.calls.includes('continue'));
@@ -404,3 +362,4 @@ test('v0.7.0: if the site clock cannot be read, Arm uses the PC clock and says s
  await h.$('arm').onclick();for(let i=0;i<118;i++)await h.advance(500);assert.equal(h.messages.filter(m=>m.type==='navigate').length,0);
  for(let i=0;i<4;i++)await h.advance(500);assert.equal(h.messages.filter(m=>m.type==='navigate').length,1,h.$('status').textContent);
 });
+

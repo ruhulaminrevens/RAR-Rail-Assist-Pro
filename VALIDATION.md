@@ -1,5 +1,14 @@
 # Validation
 
+## v0.8.0 — 14 October 2026
+
+- **Tests:** 277 pass; audit F01–F14 each have a regression; the Arm no-early test fails on 0.7.3 (fired 25 ms before release at a 5.1 s offset).
+- **Seat ranking:** 36,000 random maps, identical choices to the reference; 105-seat coach p50: 3 seats 0.9 ms, 4 seats 2.1 ms (close rows).
+- **Chromium, multi-train mock (unpacked v0.8.0):** train 771 ×3 → GHA-5, 6, 9, checkout 2768 ms; slot 6am–12pm ×4 → 705 KA-5…8 chosen over 771, 4325 ms (busy map 4156 ms); 1 seat → GA-6, 2082 ms; pushState checkout 2733 ms; fixed header + shut cards 2898 ms; two empty searches 9294 ms (3 loads); Retry OFF: one attempt, 1 load; slot 6pm–12am with no group: retried every ~3 s, Stop from the collapsed bar, no search after Stop; hidden tab 0 searches in 8 s, resumed; Alt+Shift+H/R/S by real key presses; orphaned panel 0 errors; practice page completes.
+- **Arm vs. site clock (+7.0 / −4.0 / +7.4 / −3.6 s):** fired 160 / 76 / 208 / 103 ms after the site's release second; the v0.7.3 rule started 29 ms early at −4.0 s.
+- **Live site, read-only:** departure reader on Dhaka → Santahar, 23 Oct, SNIGDHA: 8 trains, all read (06:45 AM … 11:30 PM), slots 06–12: 765, 809, 771, 705; 12–18: 805; 18–24: 797, 757, 793.
+- **Not run live:** departure-time Auto and one seat with real seat clicks.
+
 ## v0.7.3 — 13 October 2026
 
 - **First live end-to-end runs (v0.7.2, the user's own login and Run, timing exports supplied by the user):**

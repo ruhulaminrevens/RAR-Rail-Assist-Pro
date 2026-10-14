@@ -63,8 +63,9 @@ function fixture(config={}){
     if(!config.staleCoach)render();
   }
   const adapter=A.create({document,location,visible,rect,style});
-  const driver={check:()=>{if(stopped)throw new Error('Stopped.');},now:()=>time,sleep:async ms=>{time+=ms;},progress:()=>{},click:async e=>e.click(),select:async(e,value)=>select(value)};
+  const driver={check:()=>{if(stopped)throw new Error('Stopped.');},now:()=>time,sleep:async ms=>{time+=ms;},progress:()=>{},click:async(e,guard,before)=>{guard?.();before?.();e.click();},select:async(e,value)=>select(value)};
   const plan={trip:adapter.journey()?.trip,trainId:'771',className:'SNIGDHA',count:2,mode:'prefer_adjacent',coach:'auto',advance:true};
   return {document,window,location,adapter,driver,plan,calls,selected,rect,style,visible,render,select,stop:()=>{stopped=true;}};
 }
 module.exports={fixture,URL_DEFAULT};
+

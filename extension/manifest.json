@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "RAR Rail Assist",
-  "version": "0.7.3",
-  "description": "Personal railway assistant: finds the best side-by-side family seats in one coach, with Auto Retry. Uses the normal site checkout.",
+  "name": "RAR Rail Assist Pro",
+  "version": "0.8.0",
+  "description": "Personal railway assistant: 1 seat or 2–4 family seats in one coach, a specific train or departure-time Auto, with Auto Retry. Uses the normal site checkout.",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -16,7 +16,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Show or hide RAR Rail Assist",
+    "default_title": "Show or hide RAR Rail Assist Pro",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
@@ -40,7 +40,7 @@
       "suggested_key": {
         "default": "Alt+Shift+H"
       },
-      "description": "Show or hide the RAR Rail Assist panel"
+      "description": "Show or hide the RAR Rail Assist Pro panel"
     }
   },
   "content_scripts": [
