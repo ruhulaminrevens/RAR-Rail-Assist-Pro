@@ -48,8 +48,13 @@
   const solid=v=>v && !['transparent','rgba(0,0,0,0)',''].includes(color(v));
   const sameTrip=(a,b)=>!!a&&!!b&&['from','to','date','className'].every(k=>norm(a[k]).toLowerCase()===norm(b[k]).toLowerCase());
   const hosts=['eticket.railway.gov.bd','train.shohoz.com'];
+  /* The official search route, as both sites use it on desktop (…/booking/train/search?fromcity=&tocity=&doj=25-Oct-2026
+     &class=). Used when the page itself has not shown its route in the address bar: on Firefox for Android the results
+     page can be reached without the query (v0.9.4, user report), and Auto Retry still needs a fresh search to load. */
+  const DEFAULT_TEMPLATE={path:'/booking/train/search',keys:['fromcity','tocity','doj','class'],dateFormat:'display'};
   function safeSearchURL(origin,trip,template){
     const u=new URL(origin);if(u.protocol!=='https:'||!hosts.includes(u.hostname)||u.port)throw new Error('Unsupported railway origin.');
+    template=template||DEFAULT_TEMPLATE;
     if(!template||template.path!=='/booking/train/search'||!['fromcity','tocity','doj','class'].every(k=>template.keys.includes(k)))throw new Error('Open one normal official train search first so its route can be recognised.');
     if(!trip?.from||!trip?.to||!dateISO(trip.date)||!trip.className)throw new Error('Complete the journey before starting.');
     const result=new URL(template.path,u.origin);
@@ -366,7 +371,7 @@
     }
     return {journey,trains,train,departure,slotTrains,classInfo,classSection,coaches,seats,checkoutSummary,continueButton,blocker,diagnostics,selectedAnywhere,selectionEvidence,activeClass,closeButton,tokenReady,siteMessage,visible,rect,text,all};
   }
-  const api={create,norm,asciiDigits,firstNumber,seatLabel,trainNumber,coachName,coachCount,dateISO,dateDisplay,classState,sameTrip,safeSearchURL,TIME_SLOTS,timeSlot,inTimeSlot,clockMinutes,timetableDate};
+  const api={create,DEFAULT_TEMPLATE,norm,asciiDigits,firstNumber,seatLabel,trainNumber,coachName,coachCount,dateISO,dateDisplay,classState,sameTrip,safeSearchURL,TIME_SLOTS,timeSlot,inTimeSlot,clockMinutes,timetableDate};
   root.RRAdapter=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
 

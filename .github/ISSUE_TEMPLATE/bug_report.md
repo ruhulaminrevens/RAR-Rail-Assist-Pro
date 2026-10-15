@@ -4,7 +4,7 @@ about: Something did not work as described
 labels: bug
 ---
 
-**Version** (panel header, e.g. `Pro · Smart family booking · 0.9.3`):
+**Version** (panel header, e.g. `Pro · Smart family booking · 0.9.4`):
 
 **Browser** (Chrome/Edge + version):
 

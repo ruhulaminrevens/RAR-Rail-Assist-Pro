@@ -24,7 +24,9 @@ test('duplicate seat labels in separate maps stop detection',()=>{const f=fixtur
 test('calendar parsing rejects impossible dates and preserves display format',()=>{assert.equal(A.dateISO('23-Sep-2026'),'2026-09-23');assert.equal(A.dateISO('31-Feb-2026'),'');assert.equal(A.dateISO('2026-02-30'),'');assert.equal(A.dateDisplay('2026-09-23'),'23-Sep-2026');});
 test('public search navigation is derived from an observed template and exact approved origin',()=>{
   const f=fixture();const t=f.adapter.journey();const url=new URL(A.safeSearchURL(f.location.origin,{...t.trip,to:'Cox\'s Bazar'},t.template));assert.equal(url.searchParams.get('tocity'),"Cox's Bazar");assert.equal(url.searchParams.size,4);
-  assert.throws(()=>A.safeSearchURL('https://example.com',t.trip,t.template),/origin/);assert.throws(()=>A.safeSearchURL(f.location.origin,t.trip,null),/normal official train search/);
+  assert.throws(()=>A.safeSearchURL('https://example.com',t.trip,t.template),/origin/);// v0.9.4: no observed route (Firefox for Android) → the official default route, date as on the site (25-Oct-2026).
+  const d=new URL(A.safeSearchURL(f.location.origin,t.trip,null));assert.equal(d.pathname,'/booking/train/search');assert.equal(d.searchParams.get('doj'),'23-Sep-2026');assert.equal(d.searchParams.size,4);
+  assert.throws(()=>A.safeSearchURL(f.location.origin,t.trip,{path:'/other',keys:['fromcity','tocity','doj','class']}),/normal official train search/);
   assert.throws(()=>A.safeSearchURL('https://eticket.railway.gov.bd:123',t.trip,t.template),/origin/);
 });
 test('login, OTP, terms and charge notices stop the runner at the public UI boundary',()=>{

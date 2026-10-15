@@ -1,5 +1,13 @@
 # Validation
 
+## v0.9.4 — 15 October 2026
+
+- **Phone report (0.9.3, Firefox for Android):**
+  - The panel loaded at phone width as a bottom bar and read the journey.
+  - Auto Retry stopped after the first attempt for lack of an observed search route. Fixed by the default official route.
+- **Tests:** 345 pass.
+- **Not run:** 0.9.4 on the phone.
+
 ## v0.9.3 — 15 October 2026
 
 - **Live (user's run, 0.9.2, Timing 12):**

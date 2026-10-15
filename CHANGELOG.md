@@ -1,5 +1,18 @@
 # Version history
 
+## 0.9.4 — Auto Retry on Firefox for Android: default official search route · 15 October 2026
+
+The user's first phone run (Firefox for Android, 0.9.3) stopped after attempt 1 with "Open one normal official train search first so its route can be recognised". The results page had been reached without the route in the address bar, so no search template was learned and Auto Retry could not build its fresh-search URL.
+
+### Fixed
+- `safeSearchURL` uses the official default route when no template was observed. The route is `/booking/train/search` with `fromcity`, `tocity`, `doj` and `class`, the date written as on the site (25-Oct-2026), on the same approved origin only. A template with any other route is still refused.
+- A route seen later in the address bar is remembered even when the journey itself did not change.
+- The Arm checklist accepts a known journey without an observed route.
+
+### Validation
+- 345 tests; the route test now covers the default.
+- Not yet re-run on the phone.
+
 ## 0.9.3 — Firefox for Android build; quicker extra coach look; OTP-step checkout card · 15 October 2026
 
 Source: the user's first successful 0.9.2 live run (Timing 12): 816 AC_S × 3 on train.shohoz.com, Run to Continue in 3.9 s.

@@ -8,7 +8,7 @@
   const bootMs=globalThis.performance?.now?.()??0; // ms since this page's navigation started
   const loc=location.protocol==='file:'&&globalThis.RRPractice?.location?globalThis.RRPractice.location:location;
   const C=globalThis.RRCore,A=globalThis.RRAdapter,adapter=A.create({document,location:loc});
-  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.9.3';
+  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.9.4';
   const key=`rarRailAuto2:${loc.hostname}`,stored=(await chrome.storage.local.get(key))[key]||{};
   // The disclaimer opt-in is one decision for both official hosts (same railway e-ticket terms), unlike per-host preferences.
   const AGREE_KEY='rarRailAgree',agreeShared=(await chrome.storage.local.get(AGREE_KEY))[AGREE_KEY];
@@ -321,7 +321,7 @@
   function checklist(){
     const block=attempt(()=>adapter.blocker()),rel=releaseCheck(),login=attempt(loggedIn);
     return [
-      {state:cfg.trip&&cfg.template?'ok':'bad',label:cfg.trip&&cfg.template?'Journey আর search route চেনা গেছে':'সাইটে একবার সাধারণ Search দিন',required:true},
+      {state:cfg.trip?'ok':'bad',label:cfg.trip?(cfg.template?'Journey আর search route চেনা গেছে':'Journey চেনা গেছে; fresh Search হবে সাইটের সাধারণ route-এ'):'সাইটে একবার সাধারণ Search দিন',required:true},
       {state:/^\d{3,5}$/.test(cfg.trainId)||(slotMode()&&A.timeSlot(cfg.timeSlot))?'ok':'bad',label:cfg.trainId?`ট্রেন ${cfg.trainId} বাছা হয়েছে`:A.timeSlot(cfg.timeSlot)?`Auto · ${A.timeSlot(cfg.timeSlot).label}`:'একটি ট্রেন অথবা ছাড়ার সময় বাছুন',required:true},
       {state:rel.ok?'ok':'bad',label:rel.label,required:true},
       {state:block?'bad':'ok',label:block?block.message:'সাইটে login, notice বা verification-এর বাধা নেই',required:true},
@@ -401,7 +401,7 @@
       if(sig!==lastSiteTrip){
         if(!cfg.trip||JSON.stringify(cfg.sourceTrip)!==sig)cfg.trip={...j.trip};
         cfg.sourceTrip={...j.trip};lastSiteTrip=sig;if(j.template)cfg.template=j.template;persist().catch(()=>{});
-      }
+      }else if(j.template&&JSON.stringify(j.template)!==JSON.stringify(cfg.template)){cfg.template=j.template;persist().catch(()=>{});}
       // Only a difference needs words: the card above already shows the date and class the page has.
       $('pageState').textContent=A.sameTrip(cfg.trip,j.trip)?'':`পেজে: ${A.dateDisplay(j.trip.date)}, ${j.trip.className} — Run-এ নতুন date/class search হবে`;
     }else $('pageState').textContent='সাধারণ Search-এর ফল এলে train list দেখা যাবে।';
