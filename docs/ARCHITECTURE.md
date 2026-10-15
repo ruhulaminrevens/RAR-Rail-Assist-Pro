@@ -1,4 +1,4 @@
-# Architecture — RAR Rail Assist Pro v0.9.0
+# Architecture — RAR Rail Assist Pro v0.9.1
 
 A Manifest V3 extension with no build step. The five content scripts are injected in this order on the two official hosts
 (`document_idle`, top frame only): `timing.js → core.js → site-adapter.js → engine.js → assistant.js`. A service worker
@@ -35,7 +35,10 @@ Run / Arm (panel)
              (passes on DOM changes, ≥ 0.4 s apart, ≤ 0.8 s idle; read-only discovery, marks muted; hit → selection,
              window over → no_group as before)
              after a switch: map unchanged for 80 ms; suspicious map: unchanged for 240 ms in total (cap 1600 ms)
-           choose group: full count first, else the largest authorised fallback; never split coaches
+           choose group (v0.9.1): full count first; per count close rows, then (unless strictRows) the rest anywhere in
+             the coach with one adjacent pair; inside a coach the natural block shape first (1: two-seat block seat;
+             2: whole two-seat block; 3: whole three-seat block; 4: 2 × 2 two-seat blocks); never split coaches.
+             A full close group is taken in the first coach; a far-rows group waits for ≤ 2 more coaches
            for each seat: gate (v0.9.0): no seat request of the site in flight (request_pending) and the verification
              token ready (any BOOK NOW enabled), ≤ 10 s, no click meanwhile →
              fresh parse → still available + whole group valid (pair, rows) → scroll/centre → guard runs at
@@ -94,7 +97,7 @@ Outcomes are kept separate on purpose: *seat acknowledged*, *selection verified*
 
 | Area | Key | Content |
 |---|---|---|
-| `local` | `rarRailAuto2:<hostname>` | Panel preferences (train or `timeSlot`, counts 1–4, `minRule`, coach, XTR opt-in, journey, `autoRetry`, `retryEvery`, `retryLimit`, `sound`, `closeRows`, `backups` (≤ 2 `{trainId, className}`), `coachFirst`, `coachSkip`, `watch` (Live Watch seconds: 0, 15, 30 or 60)) |
+| `local` | `rarRailAuto2:<hostname>` | Panel preferences (train or `timeSlot`, counts 1–4, `minRule`, coach, XTR opt-in, journey, `autoRetry`, `retryEvery`, `retryLimit`, `sound`, `strictRows` (v0.9.1; the older `closeRows` is ignored), `backups` (≤ 2 `{trainId, className}`), `coachFirst`, `coachSkip`, `watch` (Live Watch seconds: 0, 15, 30 or 60)) |
 | `local` | `rarRailAgree` | `{on, at}`: the disclaimer opt-in, shared by both official hosts |
 | `session` | `railRunLock` | `{tabId, token, until, navigation?}`; `navigation.plan.retry` carries `{attempt, startedAt, every, limit}` |
 | `session` | `railRunStatus:<tabId>` | Last terminal run status for that tab (survives same-tab reload) |

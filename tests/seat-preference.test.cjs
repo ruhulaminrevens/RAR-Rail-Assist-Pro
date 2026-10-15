@@ -63,7 +63,7 @@ test('preferred-row third seat is not hidden behind eight nearby middle-gap seat
  assert.equal(g.preference.deprioritizedSeats,0);assert.deepEqual(new Set(ids(g)),new Set(['SCHA-23','SCHA-22','SCHA-50']));
 });
 test('ordinary 2+2 is considered even when its second pair is beyond the nearest eight seats',()=>{
- const free=[1,2,3,4,6,7,51,52];for(let r=2;r<=8;r++)free.push(r*5+1,r*5+3,r*5+5);
+ const free=[2,3,4,6,7,51,52]; // v0.9.1: without KA-1, rows 1–2 hold no 2 × 2 blockfor(let r=2;r<=8;r++)free.push(r*5+1,r*5+3,r*5+5);
  const map=grid(13,{cols:[0,45,150,195,240],free}),g=choose(map,4,{maxRows:null});
  assert.equal(g.adjacentPairs,2);assert.equal(g.preference.deprioritizedSeats,0);
  assert.deepEqual(new Set(ids(g)),new Set(['KA-6','KA-7','KA-51','KA-52']));
@@ -80,10 +80,10 @@ test('seat-label changes, input order, zoom and translation keep the same geomet
 });
 test('Run clicks the preferred ordinary pair first and checks Continue normally',async()=>{
  const f=fixture({maps:{GA:Array(35).fill('available')}}),r=await E.create(f.adapter,f.driver).run({...f.plan,mode:'family',closeRows:true});
- assert.deepEqual(f.calls,['seat:GA-6','seat:GA-7','continue']);assert.deepEqual(r.pair,['GA-6','GA-7']);assert.equal(r.preference.deprioritizedSeats,0);
+ assert.deepEqual(f.calls,['seat:GA-9','seat:GA-10','continue']);assert.deepEqual(r.pair,['GA-9','GA-10']);assert.equal(r.preference.deprioritizedSeats,0);
 });
 test('a preferred-seat conflict after the first click does not restart with an end-row pair',async()=>{
- const f=fixture({maps:{GA:Array(35).fill('available')},conflict:'GA-7'});
+ const f=fixture({maps:{GA:Array(35).fill('available')},conflict:'GA-10'});
  await assert.rejects(E.create(f.adapter,f.driver).run({...f.plan,mode:'family',closeRows:true}),e=>e.afterClick===true&&e.retryable===false);
- assert.deepEqual(f.calls,['seat:GA-6','seat:GA-7']);assert.deepEqual([...f.selected],['GA-6']);
+ assert.deepEqual(f.calls,['seat:GA-9','seat:GA-10']);assert.deepEqual([...f.selected],['GA-9']);
 });

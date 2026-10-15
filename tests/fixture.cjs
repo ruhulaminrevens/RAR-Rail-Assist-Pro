@@ -5,7 +5,7 @@ const URL_DEFAULT='https://eticket.railway.gov.bd/booking/train/search?fromcity=
 function fixture(config={}){
   const {document,window}=parseHTML('<!doctype html><html><body><main></main></body></html>');
   const location=new URL(config.url||URL_DEFAULT),calls=[],selected=new Set();let time=0,stopped=false;
-  const maps=config.maps||{GA:['available','available','booked','available','available','available','available','booked'],HA:['available','available','available','available','available']};
+  const maps=config.maps||{GA:['available','available','booked','available','booked','available','available','booked'],HA:['available','available','available','available','available']};
   let current=Object.keys(maps)[0];
   const rect=e=>({x:Number(e.dataset.x||0),y:Number(e.dataset.y||0),width:Number(e.dataset.w||60),height:Number(e.dataset.h||35)});
   const style=e=>({backgroundColor:e.dataset.bg||'rgba(0, 0, 0, 0)',visibility:'visible'});

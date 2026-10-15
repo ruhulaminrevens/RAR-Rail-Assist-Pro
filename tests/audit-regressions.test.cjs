@@ -43,7 +43,7 @@ test('full-group closeRows is checked after asynchronous handoff preparation',as
 });
 test('matching fresh open map takes precedence over a stale card count',async()=>{
  const f=fixture({classBoxes:{SNIGDHA:{total:1}},maps:{GA:Array(5).fill('available')}});const r=await run(f);
- assert.equal(r.seats.length,2);assert.deepEqual(f.calls,['seat:GA-1','seat:GA-2','continue']);
+ assert.equal(r.seats.length,2);assert.deepEqual(f.calls,['seat:GA-4','seat:GA-5','continue']); // v0.9.1: the whole two-seat block first
 });
 test('Stop before startup storage completes invalidates the pending run',async()=>{
  const h=await harness();h.choose();const send=h.chrome.runtime.sendMessage;let release;

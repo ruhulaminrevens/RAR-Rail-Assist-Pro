@@ -4,7 +4,7 @@
   const bootMs=globalThis.performance?.now?.()??0; // ms since this page's navigation started
   const loc=location.protocol==='file:'&&globalThis.RRPractice?.location?globalThis.RRPractice.location:location;
   const C=globalThis.RRCore,A=globalThis.RRAdapter,adapter=A.create({document,location:loc});
-  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.9.0';
+  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.9.1';
   const key=`rarRailAuto2:${loc.hostname}`,stored=(await chrome.storage.local.get(key))[key]||{};
   // The disclaimer opt-in is one decision for both official hosts (same railway e-ticket terms), unlike per-host preferences.
   const AGREE_KEY='rarRailAgree',agreeShared=(await chrome.storage.local.get(AGREE_KEY))[AGREE_KEY];
@@ -26,7 +26,10 @@
   // Live Watch: seconds an open map without an acceptable group is watched in place before a fresh Search (0 = off).
   cfg.watch=[0,15,30,60].includes(Number(stored.watch))?Number(stored.watch):30;
   cfg.sound=stored.sound!==false;
-  cfg.closeRows=stored.closeRows!==false; // default on: all seats within the same or the neighbouring row
+  /* v0.9.1 rows: close rows (same or neighbouring) are always tried first; by default a group with one adjacent pair and
+     the rest anywhere in the same coach is accepted next. strictRows (opt-in) keeps the old hard limit. The old
+     closeRows key (on for everyone by default) is not carried over. */
+  cfg.strictRows=stored.strictRows===true;
   cfg.backups=(Array.isArray(stored.backups)?stored.backups:[]).filter(b=>/^\d{3,5}$/.test(String(b?.trainId))&&/^[A-Z_]{2,18}$/.test(String(b?.className))).slice(0,2);
   cfg.coachFirst=typeof stored.coachFirst==='string'?stored.coachFirst.slice(0,80):'';cfg.coachSkip=typeof stored.coachSkip==='string'?stored.coachSkip.slice(0,80):'';
   cfg.autoAgree=typeof agreeShared?.on==='boolean'?agreeShared.on:stored.autoAgree===true; // opt-in only: the user's own acceptance of the site's disclaimer
@@ -114,7 +117,7 @@
   <details class="fold" id="advancedBox"><summary>আরও options <span class="option-state" id="advancedState"></span></summary>
     <div class="toggles">
       <label class="toggle" title="XTR বগিতে অতিরিক্ত charge প্রযোজ্য হতে পারে।"><input id="includeExtra" type="checkbox">Auto-তে XTR বগিও খুঁজুন</label>
-      <label class="toggle"><input id="closeRows" type="checkbox">সব সিট একই বা পাশের সারিতে</label>
+      <label class="toggle" title="বন্ধ থাকলে: আগে একই বা পাশের সারি; না পেলে একটা পাশাপাশি জোড়া আর বাকি সিট একই বগির যেকোনো জায়গায়।"><input id="strictRows" type="checkbox">শুধু একই বা পাশের সারি (দূরের সিট নেবে না)</label>
       <label class="toggle"><input id="autoRetry" type="checkbox">না পেলে আবার Search করুন</label>
       <label class="toggle"><input id="sound" type="checkbox">ফলাফল শব্দে জানান</label>
       <label class="toggle" title="শুধু official Disclaimer; OTP, CAPTCHA, XTR charge বা payment নয়।"><input id="autoAgree" type="checkbox">Disclaimer-এ I AGREE নিজে চাপুক</label>
@@ -316,12 +319,12 @@
     options($('minCount'),cfg.count===1?[['1','১টি সিটই লাগবে']]:Array.from({length:cfg.count-1},(_,i)=>{const n=i+2;return [String(n),n===cfg.count?`সব ${cfg.count}টিই লাগবে`:`কমপক্ষে ${n}টি পেলেও চলবে`];}),cfg.minCount);
     $('count').value=String(cfg.count);$('mode').value=cfg.mode;$('minRow').hidden=cfg.count<=2; // 1 or 2 seats: there is nothing lower to choose
     for(const b of shadow.querySelectorAll('#seatPicker button'))b.setAttribute('aria-pressed',String(Number(b.dataset.n)===cfg.count));$('advance').checked=!!cfg.advance;
-    $('includeExtra').checked=cfg.includeExtra;$('autoRetry').checked=retryEnabled();$('sound').checked=cfg.sound;$('autoAgree').checked=cfg.autoAgree;$('closeRows').checked=cfg.closeRows;$('agreeNote').hidden=!cfg.autoAgree;
+    $('includeExtra').checked=cfg.includeExtra;$('autoRetry').checked=retryEnabled();$('sound').checked=cfg.sound;$('autoAgree').checked=cfg.autoAgree;$('strictRows').checked=cfg.strictRows;$('agreeNote').hidden=!cfg.autoAgree;
     $('retryEvery').value=String(cfg.retryEvery);$('retryLimit').value=String(cfg.retryLimit);$('watch').value=String(cfg.watch);$('retryOpts').hidden=!retryEnabled();$('retryLimitLabel').hidden=slotMode();
     $('slotBox').hidden=!slotMode();$('backupBox').hidden=slotMode();
     for(const b of shadow.querySelectorAll('[data-slot]'))b.setAttribute('aria-pressed',String(b.dataset.slot===cfg.timeSlot));
     // All selected seats are always in one coach; only the count can be lowered, and only if the user allows it.
-    $('retryNote').textContent=cfg.count===1?'লক্ষ্য: ১টি available সিট। ভালো সাধারণ সারি আগে; অন্য কোনো সিট না থাকলে end/gap সারিও নেওয়া যাবে।':cfg.minCount<cfg.count?`সব সিট সবসময় একই বগিতে${cfg.closeRows?' কাছাকাছি সারিতে':''}, কখনো দুই বগিতে ভাগ হয় না। ${cfg.count}টি একসাথে না পেলে একই বগিতে কমপক্ষে ${cfg.minCount}টি নিয়ে Continue দেবে।`:`লক্ষ্য: ${cfg.count}টি সিটই, সবগুলো একই বগিতে${cfg.closeRows?' কাছাকাছি সারিতে':''}, পাশাপাশি জোড়াসহ। কম নেবে না${retryEnabled()?'; না পাওয়া পর্যন্ত Auto Retry খুঁজবে।':'।'}`;
+    $('retryNote').textContent=cfg.count===1?'লক্ষ্য: ১টি available সিট। ভালো সাধারণ সারি আগে; অন্য কোনো সিট না থাকলে end/gap সারিও নেওয়া যাবে।':cfg.minCount<cfg.count?`সব সিট সবসময় একই বগিতে${cfg.strictRows?' কাছাকাছি সারিতে':''}, কখনো দুই বগিতে ভাগ হয় না। ${cfg.count}টি একসাথে না পেলে একই বগিতে কমপক্ষে ${cfg.minCount}টি নিয়ে Continue দেবে।`:`লক্ষ্য: ${cfg.count}টি সিটই, সবগুলো একই বগিতে${cfg.strictRows?' কাছাকাছি সারিতে':''}, পাশাপাশি জোড়াসহ${cfg.strictRows?'':' (আগে কাছাকাছি সারি, না পেলে বাকি সিট বগির যেকোনো জায়গায়)'}। কম নেবে না${retryEnabled()?'; না পাওয়া পর্যন্ত Auto Retry খুঁজবে।':'।'}`;
     $('bookingSetup').hidden=atCheckout();$('checkoutCard').hidden=!atCheckout();$('actionbar').hidden=atCheckout();
     if(atCheckout()){const c=checkoutState();$('checkoutTitle').textContent=c.title;$('checkoutSeats').textContent=c.message;}
     const locked=busy||pending||finishing;
@@ -329,7 +332,7 @@
     for(const e of shadow.querySelectorAll('input,select,[data-slot],#seatPicker button,#run,#arm,#read,#preview,#reset'))e.disabled=locked||isBlocked;
     $('autoAgree').disabled=locked; // must stay usable while the disclaimer itself is the blocker
     $('autoRetry').disabled=locked||isBlocked||slotMode();
-    $('closeRows').disabled=locked||isBlocked||cfg.count===1;
+    $('strictRows').disabled=locked||isBlocked||cfg.count===1;
     $('stop').disabled=$('miniStop').disabled=!(busy||pending);
     const selected=(attempt(()=>adapter.selectedAnywhere())||[]).length;
     const miniAction=$('miniAction');miniAction.hidden=atCheckout();$('miniStop').hidden=atCheckout();
@@ -339,7 +342,7 @@
     $('mode').disabled=true;$('advance').disabled=true;
     $('backupCount').textContent=cfg.backups.length?`· ${cfg.backups.length}টি`:'';
     $('coachPrefInfo').textContent=cfg.coachFirst||cfg.coachSkip?'· চালু':'';
-    $('advancedState').textContent=[!slotMode()&&cfg.backups.length?`Backup ${cfg.backups.length}`:'',retryEnabled()?'Retry ON':'Retry OFF',cfg.watch?`নজর ${cfg.watch}s`:'',cfg.includeExtra?'XTR ON':'',cfg.coachFirst||cfg.coachSkip?'Coach ✓':'',cfg.autoAgree?'Agree ON':'',!cfg.closeRows?'সারি: যেকোনো':''].filter(Boolean).join(' · ');
+    $('advancedState').textContent=[!slotMode()&&cfg.backups.length?`Backup ${cfg.backups.length}`:'',retryEnabled()?'Retry ON':'Retry OFF',cfg.watch?`নজর ${cfg.watch}s`:'',cfg.includeExtra?'XTR ON':'',cfg.coachFirst||cfg.coachSkip?'Coach ✓':'',cfg.autoAgree?'Agree ON':'',cfg.strictRows?'সারি: কড়া':''].filter(Boolean).join(' · ');
     if(shadow.activeElement!==$('coachFirst'))$('coachFirst').value=cfg.coachFirst;if(shadow.activeElement!==$('coachSkip'))$('coachSkip').value=cfg.coachSkip;
     if($('armBox').open&&!locked){const items=checklist();
       $('checklist').replaceChildren(...items.map(i=>{const li=document.createElement('li');li.className=i.state;const span=document.createElement('span');span.textContent=i.label;li.append(span);return li;}));
@@ -409,7 +412,7 @@
     cfg.trip={...cfg.trip,date,className:$('className').value};cfg.count=C.quantity($('count').value);cfg.mode=cfg.count===1?'solo':'family';cfg.minCount=C.seatRange(cfg.count,$('minCount').value,cfg.mode).minimum;cfg.advance=true;cfg.coach=$('coach').value||'auto';cfg.includeExtra=$('includeExtra').checked===true;
     if(slotMode()?!A.timeSlot(cfg.timeSlot):!/^\d{3,5}$/.test(cfg.trainId))throw new Error('একটি ট্রেন অথবা নিচের চারটি ছাড়ার সময়ের একটি বেছে নিন।');
     const backups=cfg.backups.filter(b=>!(b.trainId===cfg.trainId&&b.className===cfg.trip.className));
-    return {trip:{...cfg.trip},trainId:cfg.trainId,timeSlot:slotMode()?cfg.timeSlot:null,className:cfg.trip.className,backups:slotMode()?[]:backups,coachFirst:cfg.coachFirst,coachSkip:cfg.coachSkip,count:cfg.count,minCount:cfg.minCount,mode:cfg.mode,coach:cfg.coach,includeExtra:cfg.includeExtra,closeRows:cfg.closeRows,advance:cfg.advance,
+    return {trip:{...cfg.trip},trainId:cfg.trainId,timeSlot:slotMode()?cfg.timeSlot:null,className:cfg.trip.className,backups:slotMode()?[]:backups,coachFirst:cfg.coachFirst,coachSkip:cfg.coachSkip,count:cfg.count,minCount:cfg.minCount,mode:cfg.mode,coach:cfg.coach,includeExtra:cfg.includeExtra,strictRows:cfg.strictRows,advance:cfg.advance,
       watchMs:cfg.watch*1000,
       retry:retryEnabled()?{attempt:1,startedAt:0,every:cfg.retryEvery*1000,limit:slotMode()?0:cfg.retryLimit*60000}:null};
   }
@@ -584,7 +587,7 @@
       select:async(e,value)=>{check(runEpoch);if(!adapter.visible(e)||e.disabled)throw new Error('Coach dropdown is not ready.');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,value);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}
     });
     const result=await engine.run(plan);if(runEpoch!==epoch)return;
-    await finish(`সিট নির্বাচিত: ${result.targetCount}/${result.requestedCount}${result.reduced?' (আপনার অনুমোদিত fallback)':''}\n${result.timeSlot?`Auto ${A.timeSlot(result.timeSlot).label}: `:result.targetIndex?`${['','২য়','৩য়'][result.targetIndex]} পছন্দ: `:''}${result.trainName||`ট্রেন ${result.trainId}`} · ${result.className}\n${result.seats.join(', ')} — বগি ${result.coach}${result.pair.length?`\nপাশাপাশি জোড়া: ${result.pair.join(' + ')}`:''}\n${result.continued?'Continue Purchase একবার পাঠানো হয়েছে; checkout page এখনো নিশ্চিত নয়।':'সাইটে Continue Purchase চাপুন।'} OTP / passenger information / payment সাইটে সম্পূর্ণ করুন।`);
+    await finish(`সিট নির্বাচিত: ${result.targetCount}/${result.requestedCount}${result.reduced?' (আপনার অনুমোদিত fallback)':''}\n${result.timeSlot?`Auto ${A.timeSlot(result.timeSlot).label}: `:result.targetIndex?`${['','২য়','৩য়'][result.targetIndex]} পছন্দ: `:''}${result.trainName||`ট্রেন ${result.trainId}`} · ${result.className}\n${result.seats.join(', ')} — বগি ${result.coach}${result.pair.length?`\nপাশাপাশি জোড়া: ${result.pair.join(' + ')}`:''}${result.relaxed?'\nকাছাকাছি সারিতে পুরো group ছিল না, তাই জোড়ার বাকি সিট একই বগির অন্য সারিতে।':''}\n${result.continued?'Continue Purchase একবার পাঠানো হয়েছে; checkout page এখনো নিশ্চিত নয়।':'সাইটে Continue Purchase চাপুন।'} OTP / passenger information / payment সাইটে সম্পূর্ণ করুন।`);
   }
   async function start(scheduled){
     if(retired||busy||pending||finishing)return;let plan,target;
@@ -623,7 +626,7 @@
     cfg.minCount=id==='count'&&cfg.count!==before?cfg.count:Math.min(cfg.count,cfg.minCount);cfg.mode=cfg.count===1?'solo':'family';clearPreview();render();persist().catch(()=>{});};
   $('includeExtra').onchange=()=>{cfg.includeExtra=$('includeExtra').checked;clearPreview();render();persist().catch(()=>{});};
   $('autoRetry').onchange=()=>{cfg.autoRetry=$('autoRetry').checked;render();persist().catch(()=>{});};
-  $('closeRows').onchange=()=>{cfg.closeRows=$('closeRows').checked;clearPreview();render();persist().catch(()=>{});};
+  $('strictRows').onchange=()=>{cfg.strictRows=$('strictRows').checked;clearPreview();render();persist().catch(()=>{});};
   for(const id of ['backup1','backup2'])$(id).onchange=()=>{
     const picks=[$('backup1').value,$('backup2').value].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).map(v=>{const [trainId,className]=v.split('|');return {trainId,className};});
     cfg.backups=picks.slice(0,2);render();persist().catch(()=>{});};
@@ -639,7 +642,7 @@
   $('preview').onclick=()=>{try{clearPreview();const p=collect(),b=adapter.blocker();if(b)throw new Error(b.message);if(!A.sameTrip(adapter.journey()?.trip,p.trip))throw new Error('Preview-এর জন্য সাইটে ওই journey search করে map খুলুন।');
     const open=p.trainId?[p.trainId]:adapter.slotTrains(p.timeSlot,p.trip).eligible.filter(t=>attempt(()=>adapter.coaches(t.trainId))&&adapter.activeClass(t.trainId)===p.className).map(t=>t.trainId);
     if(open.length!==1)throw new Error('Preview-এর জন্য ওই সময়ের ঠিক একটি train-এর নির্বাচিত class-এর map খুলুন।');
-    const s=adapter.seats(open[0]);if(p.coach!=='auto'&&p.coach!==s.coach.name)throw new Error('Preview-এর আগে সাইটে ওই বগি বেছে নিন।');const group=C.chooseSeatRange(s.items,p.count,p.minCount,p.mode,{maxRows:p.closeRows?2:null});
+    const s=adapter.seats(open[0]);if(p.coach!=='auto'&&p.coach!==s.coach.name)throw new Error('Preview-এর আগে সাইটে ওই বগি বেছে নিন।');const group=C.chooseSeatRange(s.items,p.count,p.minCount,p.mode,{maxRows:2,relaxRows:!p.strictRows});
     for(const seat of group.seats){const e=seat.node;outlines.push([e,e.style.outline,e.style.outlineOffset]);e.style.outline='3px dashed #c88a06';e.style.outlineOffset='2px';}info(`Preview (শুধু খোলা বগি): চাই ${p.count}টি / পাওয়া ${group.targetCount}টি\n${group.seats.map(x=>x.id).join(', ')} — বগি ${s.coach.name}${group.pair.length?`\nপাশাপাশি জোড়া: ${group.pair.join(' + ')}`:''}\nRun অন্য উপযুক্ত বগিতেও চাওয়া সংখ্যা খুঁজবে। কোনো সিট click করা হয়নি।`);
   }catch(e){info(e.message,true);}};
   $('diagnostics').onclick=()=>{const data=adapter.diagnostics(cfg.trainId);data.extensionVersion=VERSION;data.liveBookingVerified=false;data.lastRun=lastRunResult;const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='RAR_Rail_Assist_Diagnostics.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};

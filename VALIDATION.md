@@ -1,5 +1,26 @@
 # Validation
 
+## v0.9.1 — 15 October 2026
+
+- **Layouts from the user's screenshots (`tests/v091-layouts.test.cjs`, 14 tests), choice at each count:**
+
+  | Screenshot | 1 seat | 2 seats | 3 seats | 4 seats |
+  |---|---|---|---|---|
+  | UMA, free 27–30 (26 In Progress) | UMA-29 (was 27) | 29, 30 | 27, 28, 29 | 27–30 |
+  | UMA, free 26–30 | 29 | 29, 30 | 26, 27, 28 | 26–29 |
+  | GHA 3+2, free 26–35, 39, 40 | 29 | 29, 30 | 26, 27, 28 | 29, 30 / 34, 35 |
+  | GA, free 21, 22, 25–30 | 28 | 28, 29 | 25, 26, 27 | 21, 22 / 26, 27 |
+  | GHA 2+2, 10 free | 23 | 23, 22 | 23, 22, 21 | 23, 22 / 25, 24 |
+  | GHA 2+2, 7 free | 22 | 2, 3 | 25, 24, 22 | 25, 24, 22, 21 |
+  | KHA, free 18–21 | 18 | 19, 20 | 19, 20, 21 | 18–21 |
+
+- **Reported bug:** a pair plus single seats far apart in the same coach is now taken for 3 and 4 seats (`relaxed`). It is refused only with the strict-rows opt-in.
+- **Tests:** 335 pass. `npm run check` passes.
+- **Chromium, fictional mock (0.9.1):**
+  - 3 seats: 3.1 s. 4 seats: 3.1 s. 1 seat: 2.1 s. Departure slot: 4.3 s.
+  - Refused seat chosen again: 4.0 s. Live Watch hit: 9.9 s.
+- **Not run live.**
+
 ## v0.9.0 — 14 October 2026
 
 - **Site study (read-only, public JavaScript, 14 Oct 2026):** seat-button classes (`request_pending`, `seat-disabled`,

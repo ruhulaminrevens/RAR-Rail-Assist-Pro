@@ -282,12 +282,12 @@ test('Pro: full count by default; minimums saved before Pro v0.6.1 move to it on
  again.$('count').value='3';again.$('count').onchange();assert.equal(again.$('minCount').value,'3');
  again.$('count').value='2';again.$('count').onchange();again.$('count').value='4';again.$('count').onchange();assert.equal(again.$('minCount').value,'4');
 });
-test('v0.6.1: "সব সিট কাছাকাছি সারিতে" is on by default, travels in the plan and can be turned off',async()=>{
- const h=await harness({...noTickets});assert.equal(h.$('closeRows').checked,true);assert.match(h.$('retryNote').textContent,/কাছাকাছি সারিতে/);
+test('v0.9.1: rows are close-first by default (an old saved closeRows is ignored); strict rows is an opt-in that travels in the plan',async()=>{
+ const h=await harness({...noTickets,storage:{[KEY]:{closeRows:true}}});assert.equal(h.$('strictRows').checked,false);assert.match(h.$('retryNote').textContent,/বগির যেকোনো জায়গায়/);
  h.choose();await h.$('run').onclick();await h.settle();await h.advance(3000);
- const nav=h.messages.find(m=>m.type==='navigate');assert.equal(nav.plan.closeRows,true);
+ const nav=h.messages.find(m=>m.type==='navigate');assert.equal(nav.plan.strictRows,false);
  await h.$('stop').onclick();await h.settle();
- h.$('closeRows').checked=false;h.$('closeRows').onchange();assert.equal(h.storage[KEY].closeRows,false);assert.doesNotMatch(h.$('retryNote').textContent,/কাছাকাছি/);
+ h.$('strictRows').checked=true;h.$('strictRows').onchange();assert.equal(h.storage[KEY].strictRows,true);assert.match(h.$('retryNote').textContent,/কাছাকাছি সারিতে/);assert.doesNotMatch(h.$('retryNote').textContent,/যেকোনো জায়গায়/);
 });
 
 // --- v0.7.0 panel: backups and coach priority ---

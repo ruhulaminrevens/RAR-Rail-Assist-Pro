@@ -61,8 +61,13 @@
     const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]||1;
     const g=group.seats,h=median(items.map(s=>s.h)),w=median(items.map(s=>s.w));
     const span=(Math.max(...g.map(s=>s.y))-Math.min(...g.map(s=>s.y)))/h*2+(Math.max(...g.map(s=>s.x))-Math.min(...g.map(s=>s.x)))/w;
-    return [-g.length,-(group.adjacentPairs||0),group.preference?.deprioritizedSeats||0,span];
+    return [-g.length,group.relaxed?1:0,group.tier||0,-(group.adjacentPairs||0),group.preference?.deprioritizedSeats||0,span];
   };
+  /* How good a coach's group is, for choosing between coaches: full count, close rows (not relaxed), then the layout's
+     natural shape (tier 0: the whole two-seat block for 1–2 seats, a whole three-seat block for 3, 2 × 2 for 4). */
+  const quality=g=>[-g.targetCount,g.relaxed?1:0,g.tier||0];
+  // After the first full group, at most this many more coaches are checked for a better one (each switch costs time).
+  const EXTRA_COACH_CHECKS=2;
   const compareScore=(a,b)=>{for(let i=0;i<a.length;i++){const d=a[i]-b[i];if(Math.abs(d)>1e-9)return d;}return 0;};
   function create(adapter,driver){
     const attempt=fn=>{try{return fn();}catch{return null;}};
@@ -131,7 +136,12 @@
         if(!targets.length)throw fail('no_group',`${A.timeSlot(plan.timeSlot).label}-এ ${plan.trip.from} থেকে নির্ভরযোগ্য departure/date-সহ কোনো ট্রেন পাওয়া যায়নি।${listed.unknown.length?` ${listed.unknown.length}টি ট্রেনের সময় নিশ্চিত নয়; সেগুলো বাদ দেওয়া হয়েছে।`:''} কোনো সিট click করা হয়নি।`);
       }else targets=planTargets(plan);
       if(!targets.length)throw new Error('Choose the intended train and class first.');
-      const seatOpts={maxRows:plan.closeRows===true?2:null}; // user setting: all seats within two neighbouring rows
+      /* Rows: close rows (the same or the neighbouring row) are always tried first. By default a group with its pair and
+         the rest anywhere in the same coach is accepted next (the user's rule: one adjacent pair at least, the rest
+         anywhere in this coach). "শুধু কাছাকাছি সারি" (strictRows) keeps the old hard limit. Older saved plans: closeRows
+         true = strict, false = no row preference. */
+      const strictRows=plan.strictRows===true||(plan.strictRows===undefined&&plan.closeRows===true);
+      const seatOpts=plan.strictRows===undefined&&plan.closeRows===false?{maxRows:null}:{maxRows:2,relaxRows:!strictRows};
       const prefer=coachList(plan.coachFirst),skip=coachList(plan.coachSkip);
       const ordinal=i=>['১ম','২য়','৩য়'][i]||`${i+1}`;
       const clean=m=>String(m||'').replace(/\s*কোনো সিট click করা হয়নি।\s*$/,'').trim();
@@ -225,7 +235,7 @@
         T.mark('coach_order',{trainId,order:choices.map(o=>o.name),skipped:skipped.map(o=>o.name)});
         if(!choices.length)throw fail('no_group',excludedExtra.length&&!skipped.length?`সাধারণ বগি নেই। ${excludedExtra.map(o=>o.name).join(', ')} XTR বগি আছে, কিন্তু Auto-তে XTR বন্ধ। চাইলে “Auto-তে XTR বগিও খুঁজুন” চালু করুন। কোনো সিট click করা হয়নি।`:`দেখার মতো কোনো বগি নেই${skipped.length?` (বাদ দেওয়া: ${skipped.map(o=>o.name).join(', ')})`:''}। কোনো সিট click করা হয়নি।`);
         const scanAll=slotMode&&!target.coachName;
-        let group=null,fallback=null,best=null,lastError='';
+        let group=null,fallback=null,best=null,lastError='',extra=null;
         const mapStatus=s=>{
           const c=s.counts||{available:s.items.filter(x=>x.state==='available').length,selected:s.items.filter(x=>x.state==='selected').length,blocked:s.items.filter(x=>x.state==='blocked').length,unknown:s.unknown||0};
           if(c.unknown)return `Map-এ ${s.items.length}টি seat পাওয়া গেছে, কিন্তু ${c.unknown}টির state নির্ভরযোগ্যভাবে পড়া যায়নি। কোনো অনুমান করা হয়নি।`;
@@ -279,6 +289,7 @@
           await settleMap(option,stableSince);
         };
         for(const option of choices){
+          if(extra!==null&&extra--<=0)break;
           await openCoach(option);
           try{
             const candidate=timed('core.chooseSeats',()=>C.chooseSeatRange(snapshot.items,requested,minimum,plan.mode,seatOpts));
@@ -287,10 +298,14 @@
               if(!best||compareScore(score,best.score)<0)best={option,score};
               continue;
             }
-            if(candidate.targetCount===requested){group=candidate;break;}
-            // On an equal fallback keep the currently open/latest coach. If no full group is
-            // found, this avoids switching back solely to re-open an equivalent group.
-            if(!fallback||candidate.targetCount>=fallback.count)fallback={option,count:candidate.targetCount};
+            // A full group in close rows is taken at once (inside the coach, core already put the natural shape
+            // first; looking at more coaches for it would cost the race). A full group that needed far rows is
+            // remembered, and at most EXTRA_COACH_CHECKS more coaches are looked at for a close one.
+            if(candidate.targetCount===requested&&!candidate.relaxed){group=candidate;break;}
+            if(candidate.targetCount===requested&&extra===null)extra=EXTRA_COACH_CHECKS;
+            // On an equal fallback keep the currently open/latest coach: this avoids switching back solely to
+            // re-open an equivalent group.
+            if(!fallback||compareScore(quality(candidate),fallback.q)<=0)fallback={option,count:candidate.targetCount,q:quality(candidate)};
           }catch(e){lastError=`${mapStatus(snapshot)} ${e.message}`;}
         }
         if(scanAll&&best){assertSlot();return {trainId,className,trainName:t.name,coachName:best.option.name,score:best.score,departure:target.departure};}
@@ -391,11 +406,11 @@
       const targetCount=group.seats.length;
       if(slotMode||found.index)driver.progress(`${slotMode?A.timeSlot(plan.timeSlot).label:ordinal(found.index)+' পছন্দ'}: ${found.trainName} · ${className}`,'coach_scan');
       if(targetCount<requested)driver.progress(`চেয়েছেন ${requested}টি; আপনার fallback পছন্দ অনুযায়ী পাশাপাশি জোড়াসহ ${targetCount}টি নেওয়া হচ্ছে।`,'fallback_selected');
-      T.mark('plan_ready',{trainId,className,targetIndex:found.index,coach:snapshot.coach.name,kind:group.kind,requestedCount:requested,minCount:minimum,targetCount,seats:group.seats.map(s=>s.id),adjacentPairs:group.adjacentPairs,preference:group.preference});
+      T.mark('plan_ready',{trainId,className,targetIndex:found.index,coach:snapshot.coach.name,kind:group.kind,requestedCount:requested,minCount:minimum,targetCount,seats:group.seats.map(s=>s.id),adjacentPairs:group.adjacentPairs,preference:group.preference,tier:group.tier??null,relaxed:!!group.relaxed});
       driver.found?.({trainId,className,targetIndex:found.index,coach:snapshot.coach.name,seats:group.seats.map(s=>s.id),targetCount,requestedCount:requested});
       const coach=snapshot.coach.name,done=[];
       const intended=group.seats.map(s=>s.id);
-      const assertFamily=items=>{if(plan.mode==='family'&&!C.familyGroupValid(items,intended,group.pair||intended.slice(0,2),seatOpts.maxRows))throw new Error('Family group layout বদলেছে। No further clicks / Continue.');};
+      const assertFamily=items=>{if(plan.mode==='family'&&!C.familyGroupValid(items,intended,group.pair||intended.slice(0,2),group.maxRows===undefined?seatOpts.maxRows:group.maxRows))throw new Error('Family group layout বদলেছে। No further clicks / Continue.');};
       const validateSelection=()=>{
         assert();const s=timed('adapter.seats',()=>adapter.seats(trainId));
         if(slotMode){const d=adapter.departure(trainId,plan.trip);if(!d.known||!A.inTimeSlot(d.minutes,plan.timeSlot))throw fail('no_group','নির্বাচিত ট্রেনের departure/date আর এই slot-এর সাথে মিলছে না।');}
@@ -533,7 +548,7 @@
         driver.progress('Continue Purchase একবার পাঠানো হয়েছে; checkout page-এর অপেক্ষা।','continue_dispatched');
       }
       T.mark('run_finished',{seats:done.length,continued:!!plan.advance});
-      return {seats:done,coach,trainId,className,trainName:found.trainName,targetIndex:found.index,timeSlot:slotMode?plan.timeSlot:null,requestedCount:requested,minCount:minimum,targetCount,reduced:targetCount<requested,group:group.kind,pair:group.pair||[],adjacentPairs:group.adjacentPairs,preference:group.preference,continued:!!plan.advance,ticketConfirmed:false};
+      return {seats:done,coach,trainId,className,trainName:found.trainName,targetIndex:found.index,timeSlot:slotMode?plan.timeSlot:null,requestedCount:requested,minCount:minimum,targetCount,reduced:targetCount<requested,group:group.kind,pair:group.pair||[],adjacentPairs:group.adjacentPairs,preference:group.preference,tier:group.tier??null,relaxed:!!group.relaxed,continued:!!plan.advance,ticketConfirmed:false};
       }
       }
     }

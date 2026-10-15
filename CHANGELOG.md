@@ -1,5 +1,35 @@
 # Version history
 
+## 0.9.1 — Seat choice by the coach's own blocks; pair first, the rest anywhere in the coach · 15 October 2026
+
+Source: the user's screenshots of 15 Oct 2026 (UMA/GHA/GA 3+2, GHA 2+2 with zig-zag numbering, KHA three-seat rows) and two
+reports: one seat went to UMA-27 (the middle of a three-seat block, next to an In Progress seat) while UMA-29/30 were free;
+and 3 or 4 seats were not taken although the coach had an adjacent pair and single seats elsewhere.
+
+### Changed
+- **Seat blocks.** Core reads each row's blocks (seats between aisles) from all seats of the map. Within a coach the natural shape for the count comes first:
+  - 1 seat: a seat of a two-seat block, then the edge of a wider block, the middle seat last;
+  - 2 seats: a whole two-seat block;
+  - 3 seats: a whole three-seat block;
+  - 4 seats: two two-seat blocks in neighbouring rows, same columns (2 × 2; never across a wide row gap).
+  - Otherwise the previous ranking applies: adjacent pairs, ordinary rows, compactness.
+- **Rows: close first, then anywhere in the coach.**
+  - 2–4 seats still need one adjacent pair. Close rows (same or neighbouring) are tried first, then the rest anywhere in the same coach.
+  - The full count anywhere beats a smaller close group.
+  - A full close group is taken in the first coach that has one.
+  - A group that needed far rows is kept while at most 2 more coaches are checked for a close one.
+  - The old hard limit is an opt-in, **শুধু একই বা পাশের সারি** (`strictRows`, default off). The old `closeRows` key (on for everyone by default) is not carried over.
+- The timing mark `plan_ready` and the result carry `tier` and `relaxed`. The success message says when the rest of the group is in other rows.
+
+### Validation
+- 335 automated tests:
+  - 14 new in `tests/v091-layouts.test.cjs`, built on the screenshot layouts.
+  - 12 existing tests updated to the pair-side policy. One fixture seat changed so that tests about dispatch and guards keep their original seats.
+- Chromium mock:
+  - 3 seats: 3.1 s. 4 seats: 3.1 s. 1 seat: 2.1 s. Departure slot: 4.3 s.
+  - Refused seat chosen again: 4.0 s. Live Watch hit: 9.9 s.
+- Not run on the live site.
+
 ## 0.9.0 — The site's own seat-request lifecycle, verification-token gate, Live Watch · 14 October 2026
 
 Source: a read-only study of the official site's public JavaScript (14 Oct 2026; no Search, BOOK NOW or seat click on the

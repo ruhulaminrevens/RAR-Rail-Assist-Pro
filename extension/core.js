@@ -15,11 +15,19 @@
     if(mode!=='family'&&minimum!==requested)throw new Error('Quantity fallback requires family mode.');
     return {requested,minimum};
   }
+  /* Full count first. With opts.maxRows (close rows) and opts.relaxRows, each count is tried close first and then
+     anywhere in the same coach (still with an adjacent pair): the user's rule is "one pair at least, the rest anywhere
+     in this coach", and a full group beats a smaller one. The result says which (relaxed, maxRows). */
   function chooseSeatRange(input,count,minCount=count,mode='family',opts={}) {
     const {requested,minimum}=seatRange(count,minCount,mode);let lastError;
+    const relax=mode==='family'&&!!opts.maxRows&&opts.relaxRows===true;
     for(let target=requested;target>=minimum;target--){
-      try{return {...chooseSeats(input,target,mode,opts),requestedCount:requested,minCount:minimum,targetCount:target};}
+      try{return {...chooseSeats(input,target,mode,opts),requestedCount:requested,minCount:minimum,targetCount:target,relaxed:false,maxRows:mode==='family'?opts.maxRows||null:null};}
       catch(e){lastError=e;}
+      if(relax){
+        try{return {...chooseSeats(input,target,mode,{...opts,maxRows:null}),requestedCount:requested,minCount:minimum,targetCount:target,relaxed:true,maxRows:null};}
+        catch(e){lastError=e;}
+      }
     }
     throw lastError;
   }
@@ -43,9 +51,12 @@
     const h = median(seats.map(s=>s.h));
     const w = median(seats.map(s=>s.w));
     if(mode==='solo'){
-      const preference=rowPreference(seatLayout(seats,h),h);
-      const seat=available.slice().sort((a,b)=>preference.risk(a)-preference.risk(b)||a.y-b.y||a.x-b.x||a.id.localeCompare(b.id))[0];
-      return {seats:[seat],kind:'solo',pair:[],adjacentPairs:0,preference:preference.summary([seat])};
+      // One seat: a seat of a two-seat block first (the "pair" side of a 3+2 row, or either side of 2+2), then the
+      // window/aisle seat of a wider block, the middle seat last. Then ordinary rows before end/gap rows.
+      const layout=seatLayout(seats,h),preference=rowPreference(layout,h),blocks=seatBlocks(seats,w,layout);
+      const tier=s=>{const b=blocks.get(s.id);return b.size===2?0:b.edge?1:2;};
+      const seat=available.slice().sort((a,b)=>tier(a)-tier(b)||preference.risk(a)-preference.risk(b)||a.y-b.y||a.x-b.x||a.id.localeCompare(b.id))[0];
+      return {seats:[seat],kind:'solo',pair:[],adjacentPairs:0,tier:tier(seat),preference:preference.summary([seat])};
     }
     if (mode === 'family') return familyGroup(seats, available, n, h, w, opts.maxRows);
     const rows = [];
@@ -101,6 +112,19 @@
     return {rowOf,rows};
   }
   function seatRows(seats, h) { return seatLayout(seats,h).rowOf; }
+  /* Seat blocks: inside one row, the seats between two aisles (or a row end), read from ALL seats of the map so that
+     booked seats keep the structure. Official maps: 3+2 coaches have a 3-block and a 2-block per row, 2+2 coaches two
+     2-blocks, some coaches a single 3-block. Same gap rule as adjacentPairs (more than 0.65 seat widths = aisle). */
+  function seatBlocks(seats, w, layout) {
+    const info=new Map();
+    for(const row of layout.rows){
+      const items=row.items.slice().sort((a,b)=>a.x-b.x);let run=[];
+      const flush=()=>{const key=run.map(s=>s.id).join('|');run.forEach((s,i)=>info.set(s.id,{key,size:run.length,edge:i===0||i===run.length-1,members:run,cy:row.cy,row:layout.rowOf.get(s.id)}));run=[];};
+      for(const s of items){const prev=run[run.length-1];if(prev&&s.x-(prev.x+prev.w)>w*0.65)flush();run.push(s);}
+      if(run.length)flush();
+    }
+    return info;
+  }
   function rowPreference(layout,h) {
     const {rows,rowOf}=layout,endRows=new Set([0,rows.length-1]),gapRows=new Set();
     // A sparse terminal stub (e.g. the single last seat in the 55-seat map) belongs to the end zone
@@ -138,6 +162,23 @@
       return out; };
     const layout=seatLayout(seats,h),{rowOf}=layout,preference=rowPreference(layout,h);
     const risks=new Map(available.map(s=>[s,preference.risk(s)]));
+    /* Shape tier (0 = the layout's natural group for this count, chosen first; 1 = any other valid group):
+       2 seats = both seats of a two-seat block; 3 seats = a whole three-seat block; 4 seats = two two-seat blocks,
+       one behind the other in neighbouring rows, same columns (2 × 2). */
+    const blocks=seatBlocks(seats,w,layout);
+    const whole=(g,size)=>{const b=blocks.get(g[0].id);return b.size===size&&g.length===size&&b.members.every(s=>g.includes(s));};
+    const pitch=(()=>{const c=layout.rows.map(r=>r.cy);const d=c.slice(1).map((y,i)=>y-c[i]);return d.length?median(d):h*1.4;})();
+    const tierOf=g=>{
+      if(n===2)return whole(g,2)?0:1;
+      if(n===3)return whole(g,3)?0:1;
+      const groups=new Map();for(const s of g){const b=blocks.get(s.id);if(!groups.has(b.key))groups.set(b.key,{b,seats:[]});groups.get(b.key).seats.push(s);}
+      if(groups.size!==2)return 1;
+      const [x,y]=[...groups.values()];
+      if(![x,y].every(v=>v.b.size===2&&v.seats.length===2))return 1;
+      if(Math.abs(x.b.row-y.b.row)!==1||Math.abs(x.b.cy-y.b.cy)>Math.max(pitch*1.6,h*2.2))return 1;
+      const left=v=>Math.min(...v.seats.map(s=>s.x));
+      return Math.abs(left(x)-left(y))<=w*0.6?0:1;
+    };
     const close = g => {
       if(!maxRows)return true;
       let lo=Infinity,hi=-Infinity;for(const s of g){const row=rowOf.get(s.id);lo=Math.min(lo,row);hi=Math.max(hi,row);}
@@ -146,11 +187,12 @@
     let best = null, tooFar = 0;
     const consider = (g, order) => {
       if (!close(g)) { tooFar++; return; }
-      const a = adjacency(g);if(best&&a<best.a)return;
-      const risk=g.reduce((sum,s)=>sum+risks.get(s),0);if(best&&a===best.a&&risk>best.risk)return;
+      const t=tierOf(g);if(best&&t>best.t)return;
+      const a = adjacency(g);if(best&&t===best.t&&a<best.a)return;
+      const risk=g.reduce((sum,s)=>sum+risks.get(s),0);if(best&&t===best.t&&a===best.a&&risk>best.risk)return;
       const sp = span(g);
-      if (!best || a > best.a || (a === best.a && (risk < best.risk || (risk === best.risk &&
-        (sp < best.sp - 1e-9 || (Math.abs(sp-best.sp) <= 1e-9 && order < best.order)))))) best = {a,risk,sp,order,seats:g};
+      if (!best || t < best.t || a > best.a || (a === best.a && (risk < best.risk || (risk === best.risk &&
+        (sp < best.sp - 1e-9 || (Math.abs(sp-best.sp) <= 1e-9 && order < best.order)))))) best = {t,a,risk,sp,order,seats:g};
     };
     pairs.forEach((pair, pi) => {
       if (n === 2) { consider(pair, pi); return; }
@@ -175,7 +217,7 @@
     if (!best && tooFar) throw new Error(`Family rule: ${n}টি সিট কাছাকাছি সারিতে (একই বা পাশের সারি) পাওয়া যায়নি।`);
     if (!best) throw new Error(`Only ${available.length} readable available seats; ${n} requested.`);
     const oneRow = best.seats.every(s => Math.abs((s.y+s.h/2)-(best.seats[0].y+best.seats[0].h/2)) <= h*0.4);
-    return {seats: best.seats, kind: best.a === n-1 && oneRow ? 'adjacent' : 'family_pair', pair: best.seats.slice(0,2).map(s=>s.id), adjacentPairs: best.a,preference:preference.summary(best.seats)};
+    return {seats: best.seats, kind: best.a === n-1 && oneRow ? 'adjacent' : 'family_pair', pair: best.seats.slice(0,2).map(s=>s.id), adjacentPairs: best.a,tier:best.t,preference:preference.summary(best.seats)};
   }
   function adjacentPairs(seats){
     if(!seats.length)return [];
