@@ -141,7 +141,7 @@
          anywhere in this coach). "শুধু কাছাকাছি সারি" (strictRows) keeps the old hard limit. Older saved plans: closeRows
          true = strict, false = no row preference. */
       const strictRows=plan.strictRows===true||(plan.strictRows===undefined&&plan.closeRows===true);
-      const seatOpts=plan.strictRows===undefined&&plan.closeRows===false?{maxRows:null}:{maxRows:2,relaxRows:!strictRows};
+      const seatOpts={...(plan.strictRows===undefined&&plan.closeRows===false?{maxRows:null}:{maxRows:2,relaxRows:!strictRows}),flex:plan.flexSeats===true}; // flexSeats: "সিট পাওয়ার সম্ভাবনা বাড়ান"
       const prefer=coachList(plan.coachFirst),skip=coachList(plan.coachSkip);
       const ordinal=i=>['১ম','২য়','৩য়'][i]||`${i+1}`;
       const clean=m=>String(m||'').replace(/\s*কোনো সিট click করা হয়নি।\s*$/,'').trim();
@@ -406,11 +406,11 @@
       const targetCount=group.seats.length;
       if(slotMode||found.index)driver.progress(`${slotMode?A.timeSlot(plan.timeSlot).label:ordinal(found.index)+' পছন্দ'}: ${found.trainName} · ${className}`,'coach_scan');
       if(targetCount<requested)driver.progress(`চেয়েছেন ${requested}টি; আপনার fallback পছন্দ অনুযায়ী পাশাপাশি জোড়াসহ ${targetCount}টি নেওয়া হচ্ছে।`,'fallback_selected');
-      T.mark('plan_ready',{trainId,className,targetIndex:found.index,coach:snapshot.coach.name,kind:group.kind,requestedCount:requested,minCount:minimum,targetCount,seats:group.seats.map(s=>s.id),adjacentPairs:group.adjacentPairs,preference:group.preference,tier:group.tier??null,relaxed:!!group.relaxed});
+      T.mark('plan_ready',{trainId,className,targetIndex:found.index,coach:snapshot.coach.name,kind:group.kind,requestedCount:requested,minCount:minimum,targetCount,seats:group.seats.map(s=>s.id),adjacentPairs:group.adjacentPairs,preference:group.preference,tier:group.tier??null,relaxed:!!group.relaxed,spread:!!group.spread});
       driver.found?.({trainId,className,targetIndex:found.index,coach:snapshot.coach.name,seats:group.seats.map(s=>s.id),targetCount,requestedCount:requested});
       const coach=snapshot.coach.name,done=[];
       const intended=group.seats.map(s=>s.id);
-      const assertFamily=items=>{if(plan.mode==='family'&&!C.familyGroupValid(items,intended,group.pair||intended.slice(0,2),group.maxRows===undefined?seatOpts.maxRows:group.maxRows))throw new Error('Family group layout বদলেছে। No further clicks / Continue.');};
+      const assertFamily=items=>{if(plan.mode==='family'&&!group.spread&&!C.familyGroupValid(items,intended,group.pair||intended.slice(0,2),group.maxRows===undefined?seatOpts.maxRows:group.maxRows))throw new Error('Family group layout বদলেছে। No further clicks / Continue.');};
       const validateSelection=()=>{
         assert();const s=timed('adapter.seats',()=>adapter.seats(trainId));
         if(slotMode){const d=adapter.departure(trainId,plan.trip);if(!d.known||!A.inTimeSlot(d.minutes,plan.timeSlot))throw fail('no_group','নির্বাচিত ট্রেনের departure/date আর এই slot-এর সাথে মিলছে না।');}
@@ -548,7 +548,7 @@
         driver.progress('Continue Purchase একবার পাঠানো হয়েছে; checkout page-এর অপেক্ষা।','continue_dispatched');
       }
       T.mark('run_finished',{seats:done.length,continued:!!plan.advance});
-      return {seats:done,coach,trainId,className,trainName:found.trainName,targetIndex:found.index,timeSlot:slotMode?plan.timeSlot:null,requestedCount:requested,minCount:minimum,targetCount,reduced:targetCount<requested,group:group.kind,pair:group.pair||[],adjacentPairs:group.adjacentPairs,preference:group.preference,tier:group.tier??null,relaxed:!!group.relaxed,continued:!!plan.advance,ticketConfirmed:false};
+      return {seats:done,coach,trainId,className,trainName:found.trainName,targetIndex:found.index,timeSlot:slotMode?plan.timeSlot:null,requestedCount:requested,minCount:minimum,targetCount,reduced:targetCount<requested,group:group.kind,pair:group.pair||[],adjacentPairs:group.adjacentPairs,preference:group.preference,tier:group.tier??null,relaxed:!!group.relaxed,spread:!!group.spread,continued:!!plan.advance,ticketConfirmed:false};
       }
       }
     }

@@ -28,8 +28,36 @@
         try{return {...chooseSeats(input,target,mode,{...opts,maxRows:null}),requestedCount:requested,minCount:minimum,targetCount:target,relaxed:true,maxRows:null};}
         catch(e){lastError=e;}
       }
+      // Flexible option, four seats only: with no adjacent pair possible, the best four separate seats of this coach.
+      if(opts.flex===true&&mode==='family'&&target===4){
+        try{return {...spreadGroup(input,4,relax||!opts.maxRows?null:opts.maxRows),requestedCount:requested,minCount:minimum,targetCount:target,relaxed:true,maxRows:null,spread:true};}
+        catch(e){lastError=e;}
+      }
     }
     throw lastError;
+  }
+  /* Four separate seats in one coach, no adjacent pair required (flexible option). Never in the front or back row,
+     seats of two-seat blocks and window/aisle seats before middle seats, then the most compact set. */
+  function spreadGroup(input,n,maxRows=null){
+    const seats=input.map(s=>({...s}));
+    if(new Set(seats.map(s=>s.coach)).size!==1)throw new Error('The map must identify exactly one coach.');
+    if(seats.some(s=>s.state==='selected'))throw new Error('Deselect existing seats yourself before starting a new run.');
+    const h=median(seats.map(s=>s.h)),w=median(seats.map(s=>s.w)),layout=seatLayout(seats,h),preference=rowPreference(layout,h),blocks=seatBlocks(seats,w,layout);
+    const pool=seats.filter(s=>s.state==='available'&&!preference.end(s));
+    if(pool.length<n)throw new Error(`সামনের ও পেছনের সারি ছাড়া একই বগিতে ${n}টি খালি সিট নেই (${pool.length}টি আছে)।`);
+    const tier=s=>{const b=blocks.get(s.id);return b.size===2?0:b.edge?1:2;};
+    const d=(a,b)=>Math.abs(a.y-b.y)/h*2+Math.abs(a.x-b.x)/w;
+    let best=null;
+    for(const anchor of pool){
+      const g=pool.slice().sort((a,b)=>d(a,anchor)-d(b,anchor)||a.y-b.y||a.x-b.x||a.id.localeCompare(b.id)).slice(0,n);
+      if(maxRows){const r=g.map(s=>layout.rowOf.get(s.id));if(Math.max(...r)-Math.min(...r)>=maxRows)continue;}
+      const span=(Math.max(...g.map(s=>s.y))-Math.min(...g.map(s=>s.y)))/h*2+(Math.max(...g.map(s=>s.x))-Math.min(...g.map(s=>s.x)))/w;
+      const score=[g.reduce((t,s)=>t+preference.risk(s),0),span,g.reduce((t,s)=>t+tier(s),0)];
+      if(!best||score[0]<best.score[0]||(score[0]===best.score[0]&&(score[1]<best.score[1]-1e-9||(Math.abs(score[1]-best.score[1])<=1e-9&&score[2]<best.score[2]))))best={score,g};
+    }
+    if(!best)throw new Error(`${n}টি সিট কাছাকাছি সারিতে পাওয়া যায়নি।`);
+    const g=best.g.sort((a,b)=>a.y-b.y||a.x-b.x);
+    return {seats:g,kind:'spread',pair:[],adjacentPairs:adjacentPairs(seats).filter(p=>p.every(s=>g.some(x=>x.id===s.id))).length,tier:2,preference:preference.summary(g)};
   }
   function median(values) {
     const a = values.slice().sort((x,y) => x-y);
@@ -55,10 +83,13 @@
       // window/aisle seat of a wider block, the middle seat last. Then ordinary rows before end/gap rows.
       const layout=seatLayout(seats,h),preference=rowPreference(layout,h),blocks=seatBlocks(seats,w,layout);
       const tier=s=>{const b=blocks.get(s.id);return b.size===2?0:b.edge?1:2;};
-      const seat=available.slice().sort((a,b)=>tier(a)-tier(b)||preference.risk(a)-preference.risk(b)||a.y-b.y||a.x-b.x||a.id.localeCompare(b.id))[0];
+      // Flexible option: the front and back rows of the coach are never used for one seat.
+      const pool=opts.flex===true?available.filter(s=>!preference.end(s)):available;
+      if(!pool.length)throw new Error('১টি সিট: সামনের ও পেছনের সারি ছাড়া কোনো খালি সিট নেই।');
+      const seat=pool.slice().sort((a,b)=>tier(a)-tier(b)||preference.risk(a)-preference.risk(b)||a.y-b.y||a.x-b.x||a.id.localeCompare(b.id))[0];
       return {seats:[seat],kind:'solo',pair:[],adjacentPairs:0,tier:tier(seat),preference:preference.summary([seat])};
     }
-    if (mode === 'family') return familyGroup(seats, available, n, h, w, opts.maxRows);
+    if (mode === 'family') return familyGroup(seats, available, n, h, w, opts.maxRows, opts.flex===true);
     const rows = [];
     for (const s of seats.sort((a,b)=>a.y-b.y || a.x-b.x)) {
       const cy = s.y + s.h/2;
@@ -141,9 +172,9 @@
       for(let i=1;i<gaps.length-1;i++)if(gaps[i]>=pitch*1.65&&gaps[i]-pitch>=h*0.6){gapRows.add(i);gapRows.add(i+1);}
     }
     const end=s=>endRows.has(rowOf.get(s.id)),gap=s=>gapRows.has(rowOf.get(s.id));
-    return {risk:s=>Number(end(s)||gap(s)),summary:g=>({deprioritizedSeats:g.filter(s=>end(s)||gap(s)).length,endRowSeats:g.filter(end).length,wideGapSeats:g.filter(gap).length})};
+    return {risk:s=>Number(end(s)||gap(s)),end,summary:g=>({deprioritizedSeats:g.filter(s=>end(s)||gap(s)).length,endRowSeats:g.filter(end).length,wideGapSeats:g.filter(gap).length})};
   }
-  function familyGroup(seats, available, n, h, w, maxRows = null) {
+  function familyGroup(seats, available, n, h, w, maxRows = null, flex = false) {
     const pairs = adjacentPairs(seats).filter(g=>g.every(s=>s.state==='available'));
     if (!pairs.length) throw new Error('Family rule: পাশাপাশি ২টি সিট পাওয়া যায়নি। No seats were clicked.');
     const linked = new Map(available.map(s=>[s,new Set()]));
@@ -185,8 +216,11 @@
       return hi-lo<maxRows;
     };
     let best = null, tooFar = 0;
+    // Flexible option: a seat in the front or back row is used only as part of an adjacent pair inside the group.
+    const endOk = g => !flex || g.every(s=>!preference.end(s)||g.some(t=>t!==s&&linked.get(s).has(t)));
     const consider = (g, order) => {
       if (!close(g)) { tooFar++; return; }
+      if (!endOk(g)) return;
       const t=tierOf(g);if(best&&t>best.t)return;
       const a = adjacency(g);if(best&&t===best.t&&a<best.a)return;
       const risk=g.reduce((sum,s)=>sum+risks.get(s),0);if(best&&t===best.t&&a===best.a&&risk>best.risk)return;
@@ -201,6 +235,7 @@
       const remaining=[],distances=new Map();
       for(const s of available){
         if(s===p||s===q)continue;
+        if(flex&&preference.end(s))continue; // a single end-row seat is never an extra (pairs come from the pair loop)
         if(maxRows){const r=rowOf.get(s.id);if(Math.max(qr,r)-Math.min(pr,r)>=maxRows)continue;}
         remaining.push(s);distances.set(s,Math.min(Math.abs(s.y-p.y)/h*2+Math.abs(s.x-p.x)/w,Math.abs(s.y-q.y)/h*2+Math.abs(s.x-q.x)/w));
       }

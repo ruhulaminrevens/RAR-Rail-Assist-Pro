@@ -171,31 +171,13 @@ test('watch: the map closed by the site ends the watch at once; Stop ends it too
  const g=fixture({maps:sparse()}),t=site(g);t.later(2000,()=>g.stop());
  const r=await settleRun(run(g,{watchMs:30000}));assert.match(r.error.message,/Stopped/);
 });
-test('panel: Live Watch shows its own phase, does not reload while watching, then Auto Retry searches again',async()=>{
+test('panel (v0.9.2): Live Watch is removed; an open map without a group goes straight to a fresh Search',async()=>{
  const f=fixture({maps:sparse()});
- const h=await harness({fixture:f,storage:{[KEY]:{autoRetry:true,watch:15,retryEvery:3}}});h.choose();
- await h.$('run').onclick();await h.advance(1500);
- assert.equal(h.$('phase').textContent,'নজর রাখছি');assert.match(h.$('status').textContent,/খোলা map-এ নজর রাখছি/);
- for(let i=0;i<12;i++)await h.advance(1000);
- assert.equal(reloaded(h),false,'no Search while watching');
- for(let i=0;i<8;i++)await h.advance(1000);
- assert.equal(reloaded(h),true,h.$('status').textContent);assert.ok(!h.calls.some(c=>c.startsWith('seat:')));
-});
-test('panel: a seat released while watching is selected and Continue is sent, without a reload',async()=>{
- const maps=sparse(),f=fixture({maps});
- const h=await harness({fixture:f,storage:{[KEY]:{autoRetry:true,watch:30}}});h.choose();
- await h.$('run').onclick();await h.advance(2500);assert.equal(h.$('phase').textContent,'নজর রাখছি');
- maps.GA[1]='available';f.render();h.mutate();
- for(let i=0;i<20;i++)await h.advance(200);
- assert.ok(h.calls.includes('continue'),h.$('status').textContent);assert.equal(reloaded(h),false);
- assert.deepEqual(h.calls.filter(c=>c.startsWith('seat:')).sort(),['seat:GA-1','seat:GA-2']);
-});
-test('panel: the watch choice is saved and shown in the options summary',async()=>{
- const h=await harness({storage:{[KEY]:{watch:60}}});
- assert.equal(h.$('watch').value,'60');assert.match(h.$('advancedState').textContent,/নজর 60s/);
- h.$('watch').value='0';h.$('watch').onchange();await h.settle();
- assert.equal(h.storage[KEY].watch,0);assert.doesNotMatch(h.$('advancedState').textContent,/নজর/);
- const d=await harness();assert.equal(d.$('watch').value,'30');
+ const h=await harness({fixture:f,storage:{[KEY]:{autoRetry:true,watch:60,retryEvery:3}}});h.choose();
+ assert.equal(h.$('watch'),null);assert.doesNotMatch(h.$('advancedState').textContent,/নজর/);
+ await h.$('run').onclick();await h.settle();assert.equal(h.$('phase').textContent,'আবার চেষ্টা');
+ await h.advance(3000);assert.equal(reloaded(h),true);
+ const nav=h.messages.find(m=>m.type==='navigate');assert.equal(nav.plan.watchMs,undefined);
 });
 test('lifecycle: a click ignored twice is not re-chosen on the same page; the attempt ends retryable for a fresh Search',async()=>{
  const f=fixture({official:true}),s=site(f),rec=recorder(f);f.driver.timing=rec;reserve(f,s,{'GA-1':[['ignore'],['ignore']]});

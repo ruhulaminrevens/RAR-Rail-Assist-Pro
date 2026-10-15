@@ -1,4 +1,4 @@
-# Architecture — RAR Rail Assist Pro v0.9.1
+# Architecture — RAR Rail Assist Pro v0.9.2
 
 A Manifest V3 extension with no build step. The five content scripts are injected in this order on the two official hosts
 (`document_idle`, top frame only): `timing.js → core.js → site-adapter.js → engine.js → assistant.js`. A service worker
@@ -31,7 +31,7 @@ Run / Arm (panel)
            → Book Now (waits while the site keeps it disabled) → seat map
            coach discovery: check-first list, fits-the-request, open coach, then more advertised seats (skip list in Auto)
            miss → next target; all missed → combined no_group (retryable) or no_class
-           Live Watch (v0.9.0): exactly one map reached, still open, no group → watch it in place for the user's window
+           Live Watch (v0.9.0; removed from the panel in v0.9.2, engine path dormant): exactly one map reached, still open, no group → watch it in place for the user's window
              (passes on DOM changes, ≥ 0.4 s apart, ≤ 0.8 s idle; read-only discovery, marks muted; hit → selection,
              window over → no_group as before)
              after a switch: map unchanged for 80 ms; suspicious map: unchanged for 240 ms in total (cap 1600 ms)
@@ -97,7 +97,7 @@ Outcomes are kept separate on purpose: *seat acknowledged*, *selection verified*
 
 | Area | Key | Content |
 |---|---|---|
-| `local` | `rarRailAuto2:<hostname>` | Panel preferences (train or `timeSlot`, counts 1–4, `minRule`, coach, XTR opt-in, journey, `autoRetry`, `retryEvery`, `retryLimit`, `sound`, `strictRows` (v0.9.1; the older `closeRows` is ignored), `backups` (≤ 2 `{trainId, className}`), `coachFirst`, `coachSkip`, `watch` (Live Watch seconds: 0, 15, 30 or 60)) |
+| `local` | `rarRailAuto2:<hostname>` | Panel preferences (train or `timeSlot`, counts 1–4, `minRule`, coach, XTR opt-in, journey, `autoRetry`, `retryEvery`, `retryLimit`, `sound`, `strictRows` (v0.9.1; the older `closeRows` is ignored), `flexSeats` (v0.9.2), `watch` (v0.9.0, ignored since v0.9.2), `backups` (≤ 2 `{trainId, className}`), `coachFirst`, `coachSkip`, `watch` (Live Watch seconds: 0, 15, 30 or 60)) |
 | `local` | `rarRailAgree` | `{on, at}`: the disclaimer opt-in, shared by both official hosts |
 | `session` | `railRunLock` | `{tabId, token, until, navigation?}`; `navigation.plan.retry` carries `{attempt, startedAt, every, limit}` |
 | `session` | `railRunStatus:<tabId>` | Last terminal run status for that tab (survives same-tab reload) |

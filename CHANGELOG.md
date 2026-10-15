@@ -1,5 +1,27 @@
 # Version history
 
+## 0.9.2 — Flexible seats option; Live Watch removed from the panel · 15 October 2026
+
+Requested by the user, 15 Oct 2026, with SCHA 2+2 and AC_S GHA three-seat-row screenshots. The first and last columns are confirmed to mean the coach's front and back rows. 2–3 seats must keep an adjacent pair.
+
+### Added
+- **Option "সিট পাওয়ার সম্ভাবনা বাড়ান (flexible)" (`flexSeats`, default off).** All previous rules stay. With the option on:
+  - The front and back rows (the rowPreference end rows, including a sparse last row and the row before it) are never used for one seat.
+  - For 2–4 seats, a front or back row seat is used only as part of an adjacent pair inside the group.
+  - Four seats with no adjacent-pair group anywhere in the coach: the best four separate seats of that coach (`spread`).
+    - They are never in the front or back row.
+    - Two-seat-block and window/aisle seats come before middle seats, and the most compact set wins.
+    - Strict rows still limits the spread.
+    - A spread group ranks below any pair group across coaches.
+
+### Removed
+- **Live Watch** ("খোলা map-এ নজর") is removed from the panel; the user found it cost time without benefit. No watch window is sent, and a map without an acceptable group goes straight to a fresh Search. The engine capability stays dormant.
+
+### Validation
+- 341 automated tests: 8 new in `tests/v092-flex.test.cjs`. Three Live Watch panel tests were replaced by one test for the removal.
+- Chromium mock: 3 seats 3.0 s, 4 seats 3.0 s, 1 seat 2.2 s.
+- Not run on the live site.
+
 ## 0.9.1 — Seat choice by the coach's own blocks; pair first, the rest anywhere in the coach · 15 October 2026
 
 Source: the user's screenshots of 15 Oct 2026 (UMA/GHA/GA 3+2, GHA 2+2 with zig-zag numbering, KHA three-seat rows) and two

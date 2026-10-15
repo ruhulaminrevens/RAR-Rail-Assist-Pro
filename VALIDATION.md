@@ -1,5 +1,17 @@
 # Validation
 
+## v0.9.2 — 15 October 2026
+
+- **Flexible option, layouts from the user's screenshots (`tests/v092-flex.test.cjs`):**
+  - SCHA with only front and back rows free: one seat is refused (taken without the option). SCHA free 1, 2, 55, 30: SCHA-30.
+  - A front-row pair (SCHA-1, 2) is taken for two seats.
+  - Three seats with a lone front-row seat: refused, or SCHA-35 is used instead.
+  - AC_S GHA with no pair: four separate seats 7, 12, 16, 22 (3 and 27 in the front and back rows skipped); 2 and 3 seats are still refused.
+- **Live Watch removed:** the panel sends no watch window; no-group means a fresh Search after the pause.
+- **Tests:** 341 pass. `npm run check` passes.
+- **Chromium mock:** 3 seats 3.0 s, 4 seats 3.0 s, 1 seat 2.2 s.
+- **Not run live.**
+
 ## v0.9.1 — 15 October 2026
 
 - **Layouts from the user's screenshots (`tests/v091-layouts.test.cjs`, 14 tests), choice at each count:**
