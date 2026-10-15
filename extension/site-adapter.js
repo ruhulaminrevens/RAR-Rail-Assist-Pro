@@ -317,7 +317,10 @@
     function checkoutSummary(){
       if(!/\/booking\/train\/trip-info/.test(new URL(loc.href).pathname))return null;
       const leaves=all('span,strong,b,td,dd,p,div').filter(e=>seatLabel(text(e))&&!all('*',e).some(c=>seatLabel(text(c))));
-      const seats=[...new Set(leaves.map(text))];
+      // A seat list in one element ("GHA-8, GHA-7, GHA-24", optionally after "Seat(s):"), as on the passenger-details page.
+      const listed=all('span,strong,b,td,dd,p,div,li').map(text).filter(v=>v.length<120).map(v=>v.replace(/^(?:seats?(?:\s*no\.?)?|seat\(s\))\s*:\s*/i,''))
+        .filter(v=>/,/.test(v)&&v.split(/\s*,\s*/).every(seatLabel)).flatMap(v=>v.split(/\s*,\s*/).map(norm));
+      const seats=[...new Set([...leaves.map(text),...listed])];
       // Innermost (shortest) label wins, so 'Coach: GHA' is not read from a parent whose text runs on into 'Class: …'.
       const labeled=all('p,span,div,td,dd').map(text).filter(v=>v.length<100).sort((a,b)=>a.length-b.length);
       const coach=norm(labeled.map(v=>v.match(/(?:^|\s)Coach\s*:\s*([A-Z0-9_\-]+)/i)?.[1]).find(Boolean));
@@ -325,7 +328,9 @@
       const trainIds=[...new Set(all('h2,h3,strong').map(e=>trainNumber(text(e))).filter(Boolean))];
       const labeledValue=name=>norm(labeled.map(v=>v.match(new RegExp('^'+name+'\\s*:\\s*(.+)$','i'))?.[1]).find(Boolean));
       const from=labeledValue('From'),to=labeledValue('To'),date=dateISO(labeledValue('Journey Date'));
-      return {seats,coach,className,trainId:trainIds.length===1?trainIds[0]:'',...(from&&to&&date&&className?{trip:{from,to,date,className}}:{}),readable:seats.length>0};
+      // The OTP step shows no seat numbers yet (shohoz.com and eticket both); the card says so instead of "not readable".
+      const otpStep=!seats.length&&(anyWhere('input[autocomplete="one-time-code"]',()=>true)||anyWhere('h1,h2,h3,h4,h5,p,label,div',e=>/^(enter your otp code|verify your phone number|verification)$/i.test(text(e))));
+      return {seats,coach,className,trainId:trainIds.length===1?trainIds[0]:'',...(from&&to&&date&&className?{trip:{from,to,date,className}}:{}),readable:seats.length>0,...(otpStep?{otpStep:true}:{})};
     }
     function continueButton(id){return one(all('button',train(id).card).filter(e=>/^continue purchase$/i.test(text(e))),'Continue Purchase');}
     function blocker(){

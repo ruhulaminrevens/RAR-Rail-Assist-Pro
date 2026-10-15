@@ -28,6 +28,8 @@
   "docs/release-notes/v0.9.0.md",
   "docs/release-notes/v0.9.1.md",
   "docs/release-notes/v0.9.2.md",
+  "docs/release-notes/v0.9.3.md",
+  "docs/FIREFOX_ANDROID.bn.md",
   "extension/assistant.js",
   "extension/background.js",
   "extension/core.js",
@@ -50,6 +52,7 @@
   "scripts/check.cjs",
   "scripts/package.py",
   "scripts/package_extension.py",
+  "scripts/package_firefox.py",
   "tests/adapter.test.cjs",
   "tests/assistant.test.cjs",
   "tests/audit-regressions.test.cjs",
@@ -72,5 +75,9 @@
   "tests/single-seat.test.cjs",
   "tests/slot-fixture.cjs",
   "tests/time-slots.test.cjs",
-  "tests/timing-lifecycle.test.cjs"
+  "tests/timing-lifecycle.test.cjs",
+  "tests/v090.test.cjs",
+  "tests/v091-layouts.test.cjs",
+  "tests/v092-flex.test.cjs",
+  "tests/v093.test.cjs"
 ]

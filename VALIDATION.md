@@ -1,5 +1,17 @@
 # Validation
 
+## v0.9.3 — 15 October 2026
+
+- **Live (user's run, 0.9.2, Timing 12):**
+  - 816 AC_S × 3 on train.shohoz.com, Auto Retry attempt 8: GHA-8 + GHA-7 (pair) + GHA-24, a far-rows group.
+  - Continue was dispatched and the OTP page was observed 0.25 s later.
+  - Run → Continue: 3.85 s. Token gate: 0.61 s before the first seat.
+  - Evidence level: seats selected, Continue dispatched, checkout observed; not ticket issue or payment.
+- **Tests:** 345 pass. `npm run check` passes.
+- **Firefox package:** `web-ext lint` 0 errors, 1 warning. Manifest checked by test.
+- **Chromium at phone width:** bottom bar opens; a run on the mock reached checkout.
+- **Not run:** Firefox on a phone.
+
 ## v0.9.2 — 15 October 2026
 
 - **Flexible option, layouts from the user's screenshots (`tests/v092-flex.test.cjs`):**

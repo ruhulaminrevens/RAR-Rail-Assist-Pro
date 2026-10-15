@@ -18,8 +18,9 @@
 | কী | Link |
 |---|---|
 | **সর্বশেষ extension (সরাসরি download)** | [**RAR-Rail-Assist-Pro-extension.zip**](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/latest/download/RAR-Rail-Assist-Pro-extension.zip) |
-| নির্দিষ্টভাবে v0.9.2 | [RAR-Rail-Assist-Pro-v0.9.2-extension.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.9.2/RAR-Rail-Assist-Pro-v0.9.2-extension.zip) |
-| আগের version (rollback) | [v0.9.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.9.1) · [v0.9.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.9.0) · [v0.8.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.8.2) · [v0.8.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.8.1) · [v0.8.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.8.0) · [v0.7.3](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.3) · [v0.7.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.2) · [v0.7.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.1) · [v0.7.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.0) · [v0.6.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.1) · [v0.6.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.0) · [v0.5.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.5.2) |
+| নির্দিষ্টভাবে v0.9.3 | [RAR-Rail-Assist-Pro-v0.9.3-extension.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.9.3/RAR-Rail-Assist-Pro-v0.9.3-extension.zip) |
+| Android ফোন (Firefox) | [RAR-Rail-Assist-Pro-v0.9.3-firefox.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.9.3/RAR-Rail-Assist-Pro-v0.9.3-firefox.zip): Mozilla দিয়ে sign করিয়ে install; ধাপ [docs/FIREFOX_ANDROID.bn.md](docs/FIREFOX_ANDROID.bn.md) |
+| আগের version (rollback) | [v0.9.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.9.2) · [v0.9.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.9.1) · [v0.9.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.9.0) · [v0.8.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.8.2) · [v0.8.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.8.1) · [v0.8.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.8.0) · [v0.7.3](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.3) · [v0.7.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.2) · [v0.7.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.1) · [v0.7.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.0) · [v0.6.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.1) · [v0.6.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.0) · [v0.5.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.5.2) |
 | সব release, release notes ও SHA-256 | [Releases page](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases) |
 | পুরো source code (ZIP) | [main branch ZIP](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/archive/refs/heads/main.zip). এখানে extension থাকে `extension/` folder-এ। |
 
@@ -34,7 +35,7 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 3. Chrome-এ `chrome://extensions`, অথবা Edge-এ `edge://extensions` খুলুন।
 4. **Developer mode** চালু করুন। Original RAR Rail Assist থাকলে সেটা বন্ধ (toggle off) করুন; দুটো একসাথে চালু থাকলে একই tab-এ দুটো panel আসবে। Original-এর settings Pro-তে নিজে থেকে আসে না।
 5. **Load unpacked** চাপুন এবং extract করা folder-টা বেছে নিন, যেটার ভেতরে `manifest.json` আছে।
-6. Railway-র tab Refresh করুন। Panel-এ **Pro · Smart family booking · 0.9.2** আর extension তালিকায় সবুজ train icon দেখলে install ঠিক হয়েছে।
+6. Railway-র tab Refresh করুন। Panel-এ **Pro · Smart family booking · 0.9.3** আর extension তালিকায় সবুজ train icon দেখলে install ঠিক হয়েছে।
 
 **আগের version থেকে update:** নতুন ZIP-এর সব file আগের extension folder-এ বসিয়ে দিন (replace)। তারপর `chrome://extensions`-এ RAR Rail Assist-এর **↻ Reload** চাপুন, আর Railway tab Refresh করুন। এভাবে আপনার saved পছন্দগুলো থেকে যায়।
 
@@ -43,6 +44,10 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 > Chrome Web Store-এর বাইরের extension Chrome সরাসরি `.crx` হিসেবে install করতে দেয় না, তাই এখানে "Load unpacked" পদ্ধতি। Developer mode-এর সতর্কবার্তা দেখালে সেটা স্বাভাবিক, উপেক্ষা করতে পারেন।
 
 ## ✨ কী কী করে
+
+**v0.9.3: ফোনের Firefox build**
+- Android ফোনের Firefox-এর জন্য আলাদা package (একই code); ফোনে panel নিচে ছোট bar। Mozilla দিয়ে একবার sign করাতে হয়: [docs/FIREFOX_ANDROID.bn.md](docs/FIREFOX_ANDROID.bn.md)।
+- দূরের সারিসহ group পেলে বাড়তি বগি যাচাইয়ে কম-সিটের বগি আর খোলে না; OTP ধাপে checkout card পরিষ্কার বার্তা দেয়।
 
 **v0.9.2: সিট পাওয়ার সম্ভাবনা বাড়ান (flexible, ঐচ্ছিক)**
 - চালু করলে: ১ সিটে সামনের ও পেছনের সারি পুরোপুরি বাদ; ২/৩/৪ সিটে ওই সারির সিট শুধু পাশাপাশি জোড়া হলে; ৪ সিটে কোনো জোড়া না থাকলে একই বগির সবচেয়ে ভালো আলাদা ৪টি সিট। ২/৩ সিটে জোড়া অবশ্যই লাগে।
@@ -149,7 +154,7 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 
 ## ✅ Validation status
 
-- **341টি automated test pass** করে Node 20, 22 আর 24-এ (LinkeDOM synthetic DOM)। এর মধ্যে আছে backup পছন্দ, বগির অগ্রাধিকার, সাইটের ঘড়ির হিসাব, shortcut, card দেখে "টিকিট নেই" বোঝা, tab লুকালে বিরতি, I AGREE opt-in, Auto Retry, M4/H1/L2 regression, 2+2 সিট বাছাই আর Arm checklist-এর test। প্রতিটা push-এ GitHub Actions এগুলো আবার চালায়।
+- **345টি automated test pass** করে Node 20, 22 আর 24-এ (LinkeDOM synthetic DOM)। এর মধ্যে আছে backup পছন্দ, বগির অগ্রাধিকার, সাইটের ঘড়ির হিসাব, shortcut, card দেখে "টিকিট নেই" বোঝা, tab লুকালে বিরতি, I AGREE opt-in, Auto Retry, M4/H1/L2 regression, 2+2 সিট বাছাই আর Arm checklist-এর test। প্রতিটা push-এ GitHub Actions এগুলো আবার চালায়।
 - `npm run check` চালায় JavaScript syntax, manifest, permission, host, release allowlist, icon-এর আকার আর version-এর মিলের check।
 - Chromium 141-এ একটা কাল্পনিক mock site-এ:
   - v0.9.0: সাইটের নিজের class নামসহ mock-এ token-এর দেরি (checkout 5.4 s; v0.8.2 একই অবস্থায় ২০ সেকেন্ড আটকে থাকত), সিট ফিরিয়ে দেওয়া (একই map থেকে আবার বাছাই, 4.0 s), আর নজরের সময় সিট খালি হওয়া (0.7–1.3 সেকেন্ডে select, একটাই Search)।
@@ -179,7 +184,7 @@ extension/            Installable MV3 extension (Load unpacked this folder, or u
   assistant.js        Panel UI (shadow DOM), Run/Arm/Stop, Auto Retry, backups, coach priority, site clock for Arm, run timing line, shortcuts
   background.js       Service worker: single run lock, Arm navigation resume, timing/handoff store, keyboard commands
   timing.js           Measurement recorder and phase summary (instrumented time is NOT total extension time)
-tests/                341 Node tests (node:test + LinkeDOM fixtures)
+tests/                345 Node tests (node:test + LinkeDOM fixtures)
 scripts/              check.cjs · benchmark.cjs · package.py (source ZIP) · package_extension.py (release ZIP)
 practice/             Offline practice site that runs the same code on a fictional railway page
 docs/                 User guide, install guide, architecture, known issues, audit, release notes
@@ -194,7 +199,7 @@ Module আর data flow-এর বিস্তারিত: [docs/ARCHITECTURE.m
 
 ```bash
 npm ci                                  # dev dependency: linkedom (tests only)
-npm test                                # 341 tests
+npm test                                # 345 tests
 npm run check                           # syntax, manifest, permissions, allowlist, version match
 node scripts/benchmark.cjs              # synthetic DOM-read call counts (not live ms)
 python3 scripts/package_extension.py    # dist/RAR-Rail-Assist-Pro-v<version>-extension.zip + SHA256SUMS.txt

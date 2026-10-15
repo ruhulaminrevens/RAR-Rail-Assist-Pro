@@ -66,6 +66,7 @@ jobs:
         run: |
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           python3 scripts/package_extension.py
+          python3 scripts/package_firefox.py
 
       - name: Publish GitHub Release
         if: steps.plan.outputs.publish == 'true'

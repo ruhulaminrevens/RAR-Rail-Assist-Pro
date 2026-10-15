@@ -1,4 +1,4 @@
-# Architecture — RAR Rail Assist Pro v0.9.2
+# Architecture — RAR Rail Assist Pro v0.9.3
 
 A Manifest V3 extension with no build step. The five content scripts are injected in this order on the two official hosts
 (`document_idle`, top frame only): `timing.js → core.js → site-adapter.js → engine.js → assistant.js`. A service worker

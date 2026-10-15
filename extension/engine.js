@@ -289,6 +289,9 @@
           await settleMap(option,stableSince);
         };
         for(const option of choices){
+          // The look for a better (close) group after a far-rows one skips coaches whose dropdown already says they hold
+          // fewer seats than requested. Only this optional look uses the advertised count; it never excludes otherwise.
+          if(extra!==null&&option.count!==null&&option.count<requested){T.mark('coach_skipped',{coach:option.name,advertised:option.count,requested});continue;}
           if(extra!==null&&extra--<=0)break;
           await openCoach(option);
           try{

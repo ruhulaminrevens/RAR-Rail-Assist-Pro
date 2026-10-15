@@ -1,5 +1,30 @@
 # Version history
 
+## 0.9.3 — Firefox for Android build; quicker extra coach look; OTP-step checkout card · 15 October 2026
+
+Source: the user's first successful 0.9.2 live run (Timing 12): 816 AC_S × 3 on train.shohoz.com, Run to Continue in 3.9 s.
+- Train list: 1.59 s. Map: 0.40 s. Coach checks: 0.41 s, four switches after a far-rows group. Token wait: 0.61 s. Three seats: 0.69 s. Continue → checkout: 0.25 s.
+- Extension compute: about 0.14 s.
+
+### Added
+- **Firefox (desktop and Android) package:** `scripts/package_firefox.py` builds `RAR-Rail-Assist-Pro-v<version>-firefox.zip` from the same code, and the release workflow publishes it.
+  - Manifest: MV3 event-page background, add-on id `rar-rail-assist-pro@nabiad.com`, Firefox 128+, no shortcuts.
+  - The content script and worker use the `browser` namespace when present.
+  - The worker accepts a per-document id from the content script where Firefox gives no `documentId`.
+  - `action` and `commands` are optional, and download links are attached to the page for Firefox.
+  - Phone screens (≤ 600 px): the panel is a bottom bar that opens on tap, with larger touch targets.
+  - Guide: `docs/FIREFOX_ANDROID.bn.md`, covering unlisted signing on addons.mozilla.org and install from file in Firefox for Android.
+
+### Changed
+- After a far-rows group, the optional look at up to 2 more coaches skips coaches whose dropdown advertises fewer seats than requested. The skip is marked `coach_skipped`. Elsewhere advertised counts still never exclude a coach.
+- Checkout card: the OTP step is recognised (`otpStep`) and named. A comma-separated seat list ("Seat(s): GHA-8, GHA-7, GHA-24") is read on the next page.
+
+### Validation
+- 345 tests: 4 new in `tests/v093.test.cjs`, including the Firefox manifest.
+- `web-ext lint`: 0 errors, 1 warning (the panel's static innerHTML template).
+- Chromium at 412 px: the bottom bar works and the mock run reached checkout.
+- Not run in Firefox on a phone yet.
+
 ## 0.9.2 — Flexible seats option; Live Watch removed from the panel · 15 October 2026
 
 Requested by the user, 15 Oct 2026, with SCHA 2+2 and AC_S GHA three-seat-row screenshots. The first and last columns are confirmed to mean the coach's front and back rows. 2–3 seats must keep an adjacent pair.

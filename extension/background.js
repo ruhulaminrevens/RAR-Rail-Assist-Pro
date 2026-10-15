@@ -1,4 +1,9 @@
 'use strict';
+// Chrome / Edge use `chrome`; Firefox (desktop and Android) also offers the promise-based `browser` namespace.
+const api=globalThis.browser?.runtime?.id?globalThis.browser:chrome;
+// Firefox does not report docOf(sender,message); the content script then sends its own per-document id (`doc`).
+// Only this extension's own content scripts can send these messages, so the id is as trustworthy as the sender.
+const docOf=(sender,message)=>sender.documentId||(typeof message?.doc==='string'&&/^[a-z0-9]{8,40}$/.test(message.doc)?`cs:${message.doc}`:null);
 const allowed = url => { try { const u=new URL(url); return u.protocol==='https:' && ['eticket.railway.gov.bd','train.shohoz.com'].includes(u.hostname); } catch { return false; } };
 let queue = Promise.resolve();
 const COMMANDS=['run-now','stop-run','toggle-panel'];
@@ -23,7 +28,7 @@ const HISTORY_LIMIT=8;
 function capHistory(rec){if(rec.segments.length>HISTORY_LIMIT){rec.truncated=(rec.truncated||0)+rec.segments.length-HISTORY_LIMIT;rec.segments=rec.segments.slice(-HISTORY_LIMIT);}}
 // All timing mutations use the SAME background queue. No page-side read/modify/write.
 async function timingMessage(message,sender,lock){
-  const key=timingKey(sender.tab.id),storage=chrome.storage.session;
+  const key=timingKey(sender.tab.id),storage=api.storage.session;
   let rec=(await storage.get(key))[key];
   const origin=new URL(sender.url).origin,now=Date.now();
   const owns=rec&&rec.token===message.token&&rec.origin===origin;
@@ -32,7 +37,7 @@ async function timingMessage(message,sender,lock){
   if(message.type==='timing_save'){
     const x=message.snapshot;
     if(!x?.segment?.id||JSON.stringify(x).length>200000)return {ok:false};
-    if(!owns){if(!active)return {ok:false};rec={token:message.token,origin,sourceDoc:sender.documentId||null,segments:[],status:'running'};}
+    if(!owns){if(!active)return {ok:false};rec={token:message.token,origin,sourceDoc:docOf(sender,message)||null,segments:[],status:'running'};}
     if(rec.status==='cancelled')return {ok:false};
     const id=x.segment.id,at=rec.segments.findIndex(v=>v.segment.id===id);
     if(at<0)rec.segments.push(x);
@@ -40,10 +45,10 @@ async function timingMessage(message,sender,lock){
     capHistory(rec);
   }else if(message.type==='timing_prepare'){
     const senderPath=new URL(sender.url).pathname;
-    const inPlace=message.path==='/booking/train/search'&&rec?.sourceDoc&&rec.sourceDoc===sender.documentId&&
+    const inPlace=message.path==='/booking/train/search'&&rec?.sourceDoc&&rec.sourceDoc===docOf(sender,message)&&
       (!sender.tab.url||(new URL(sender.tab.url).origin===origin&&new URL(sender.tab.url).pathname==='/booking/train/search'));
     if(!active||(senderPath!=='/booking/train/search'&&!inPlace))return {ok:false};
-    if(!owns)rec={token:message.token,origin,sourceDoc:sender.documentId||null,segments:[],status:'running'};
+    if(!owns)rec={token:message.token,origin,sourceDoc:docOf(sender,message)||null,segments:[],status:'running'};
     if(rec.status==='cancelled')return {ok:false};
     const x=message.snapshot;
     if(x?.segment?.id&&JSON.stringify(x).length<=200000){
@@ -53,7 +58,7 @@ async function timingMessage(message,sender,lock){
       capHistory(rec);
     }
     const expected=safeExpected(message.expected);if(message.expected&&!expected)return {ok:false};
-    rec.sourceDoc=sender.documentId||null;
+    rec.sourceDoc=docOf(sender,message)||null;
     if(expected)rec.expected=expected;
     rec.pending={state:'prepared',created:now,expires:now+120000};
   }else if(message.type==='timing_cancel'){
@@ -62,7 +67,7 @@ async function timingMessage(message,sender,lock){
     rec.status='cancelled';delete rec.pending;
   }else if(message.type==='timing_dispatch'){
     if(!owns||rec.status==='cancelled'||!rec.pending||rec.pending.expires<=now||
-       (rec.sourceDoc&&sender.documentId!==rec.sourceDoc))return {ok:false};
+       (rec.sourceDoc&&docOf(sender,message)!==rec.sourceDoc))return {ok:false};
     rec.pending.state='dispatched';rec.pending.dispatched=message.wall||now;
     rec.status='continue_dispatched';rec.dispatchedWall=rec.pending.dispatched;
     // The page usually unloads before its own finish()/release messages leave, so the worker records the
@@ -74,7 +79,7 @@ async function timingMessage(message,sender,lock){
     // history.pushState, and sender.url keeps that document's first URL (measured in Chromium). Accept that case only
     // from the document that dispatched Continue, with the tab itself on the checkout route.
     const senderPath=new URL(sender.url).pathname,checkoutPath='/booking/train/trip-info';
-    const inPlace=message.path===checkoutPath&&!!rec?.sourceDoc&&sender.documentId===rec.sourceDoc&&
+    const inPlace=message.path===checkoutPath&&!!rec?.sourceDoc&&docOf(sender,message)===rec.sourceDoc&&
       (()=>{try{const u=new URL(sender.tab.url);return u.origin===origin&&u.pathname===checkoutPath;}catch{return !sender.tab?.url;}})();
     if(!rec||rec.origin!==origin||rec.status==='cancelled'||(senderPath!==checkoutPath&&!inPlace))return {ok:false};
     if(rec.status==='handoff')return {ok:true,claimed:false,expected:rec.expected||null};
@@ -101,29 +106,29 @@ function searchIdentity(value){
     return JSON.stringify([u.origin,u.pathname,...keys.map(k=>u.searchParams.get(k))]);
   } catch{return null;}
 }
-chrome.runtime.onMessage.addListener((message, sender, reply) => {
+api.runtime.onMessage.addListener((message, sender, reply) => {
   // The panel shows the keys Chrome really assigned: a suggested key that clashes with a browser shortcut is left empty.
   if (message?.type === 'commands_get' && allowed(sender.url) && sender.tab?.id !== undefined) {
-    if (!chrome.commands?.getAll) { reply({ok:false}); return; }
-    chrome.commands.getAll().then(list => reply({ok:true,commands:list.filter(c=>COMMANDS.includes(c.name)).map(c=>({name:c.name,shortcut:String(c.shortcut||'')}))}))
+    if (!api.commands?.getAll) { reply({ok:false}); return; }
+    api.commands.getAll().then(list => reply({ok:true,commands:list.filter(c=>COMMANDS.includes(c.name)).map(c=>({name:c.name,shortcut:String(c.shortcut||'')}))}))
       .catch(() => reply({ok:false}));
     return true;
   }
   if (!allowed(sender.url) || sender.tab?.id === undefined || ![...timingTypes,'run_status_get','run_status_save','run_status_clear','acquire','heartbeat','release','navigate','claim_navigation'].includes(message?.type)) return;
   queue = queue.catch(()=>{}).then(async () => {
-    const {railRunLock:lock} = await chrome.storage.session.get('railRunLock');
+    const {railRunLock:lock} = await api.storage.session.get('railRunLock');
     if(timingTypes.includes(message.type)){reply(await timingMessage(message,sender,lock));return;}
     if(message.type==='run_status_get'){
-      const rec=(await chrome.storage.session.get(statusKey(sender.tab.id)))[statusKey(sender.tab.id)];
+      const rec=(await api.storage.session.get(statusKey(sender.tab.id)))[statusKey(sender.tab.id)];
       reply({ok:true,status:rec?.origin===new URL(sender.url).origin?rec.status:null});return;
     }
     if(message.type==='run_status_clear'){
-      await chrome.storage.session.remove(statusKey(sender.tab.id));reply({ok:true});return;
+      await api.storage.session.remove(statusKey(sender.tab.id));reply({ok:true});return;
     }
     if(message.type==='run_status_save'){
       const value=message.status;
       if(!value||JSON.stringify(value).length>12000){reply({ok:false});return;}
-      await chrome.storage.session.set({[statusKey(sender.tab.id)]:{origin:new URL(sender.url).origin,status:value}});
+      await api.storage.session.set({[statusKey(sender.tab.id)]:{origin:new URL(sender.url).origin,status:value}});
       reply({ok:true});return;
     }
     const same = lock?.tabId === sender.tab.id && lock?.token === message.token;
@@ -132,11 +137,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       if(!lock?.navigation||lock.tabId!==sender.tab.id){reply({ok:false});return;}
       if(!active||lock.navigation.expires<Date.now()){reply({ok:false,reason:'Search page load হওয়ার আগে resume window শেষ হয়েছে। আবার Run/Arm দিন।'});return;}
       if(searchIdentity(sender.url)!==lock.navigation.identity){reply({ok:false,reason:'Search journey বদলে গেছে; নিরাপত্তার জন্য automatic resume বন্ধ।'});return;}
-      const plan=lock.navigation.plan;delete lock.navigation;lock.until=Date.now()+35000;lock.documentId=sender.documentId||null;
-      await chrome.storage.session.set({railRunLock:lock});reply({ok:true,token:lock.token,plan});return;
+      const plan=lock.navigation.plan;delete lock.navigation;lock.until=Date.now()+35000;lock.documentId=docOf(sender,message)||null;
+      await api.storage.session.set({railRunLock:lock});reply({ok:true,token:lock.token,plan});return;
     }
     if (message.type === 'release') {
-      if (same) await chrome.storage.session.remove('railRunLock');
+      if (same) await api.storage.session.remove('railRunLock');
       reply({ok:true}); return;
     }
     if (message.type === 'heartbeat' && (!active || !same)) { reply({ok:false,reason:'Run lock expired. Arm again.'}); return; }
@@ -144,35 +149,35 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       const identity=searchIdentity(message.target);
       if(!active||!same||!identity||new URL(message.target).origin!==new URL(sender.url).origin||!message.plan||JSON.stringify(message.plan).length>4096){reply({ok:false,reason:'Cannot prepare this search navigation.'});return;}
       lock.navigation={identity,plan:message.plan,expires:Date.now()+90000};lock.until=Date.now()+95000;
-      await chrome.storage.session.set({railRunLock:lock});reply({ok:true});return;
+      await api.storage.session.set({railRunLock:lock});reply({ok:true});return;
     }
     // A tab has one top-level document: a new run in the SAME tab may replace that tab's stale lock unless a
     // search navigation is waiting to resume there. Other tabs are still refused.
-    const sameTabTakeover=message.type==='acquire'&&lock?.tabId===sender.tab.id&&!lock.navigation&&!!sender.documentId&&!!lock.documentId&&sender.documentId!==lock.documentId;
+    const sameTabTakeover=message.type==='acquire'&&lock?.tabId===sender.tab.id&&!lock.navigation&&!!docOf(sender,message)&&!!lock.documentId&&docOf(sender,message)!==lock.documentId;
     if (active && !same && !sameTabTakeover) { reply({ok:false,reason:'Another railway tab already has an active run. Stop it first.'}); return; }
     if (typeof message.token !== 'string' || message.token.length > 80) { reply({ok:false}); return; }
     const keepNav=same&&lock.navigation; // a heartbeat never shortens a pending navigation window
-    await chrome.storage.session.set({railRunLock:{tabId:sender.tab.id,token:message.token,documentId:sender.documentId||null,until:keepNav?Math.max(lock.until,Date.now()+35000):Date.now()+35000,...(keepNav?{navigation:lock.navigation}:{})}});
+    await api.storage.session.set({railRunLock:{tabId:sender.tab.id,token:message.token,documentId:docOf(sender,message)||null,until:keepNav?Math.max(lock.until,Date.now()+35000):Date.now()+35000,...(keepNav?{navigation:lock.navigation}:{})}});
     reply({ok:true});
   }).catch(()=>reply({ok:false,reason:'The local run lock is unavailable.'}));
   return true;
 });
-chrome.action.onClicked.addListener(tab => {
-  if (tab.id !== undefined) chrome.tabs.sendMessage(tab.id,{type:'toggle'}).catch(()=>{});
+api.action?.onClicked.addListener(tab => {
+  if (tab.id !== undefined) api.tabs.sendMessage(tab.id,{type:'toggle'}).catch(()=>{});
 });
 // Keyboard shortcuts (chrome://extensions/shortcuts). Only forwarded to the active tab; a tab without the panel ignores it.
-chrome.commands?.onCommand.addListener((command, tab) => {
+api.commands?.onCommand.addListener((command, tab) => {
   if (!COMMANDS.includes(command)) return;
-  const forward = id => chrome.tabs.sendMessage(id,{type:'command',command}).catch(()=>{});
+  const forward = id => api.tabs.sendMessage(id,{type:'command',command}).catch(()=>{});
   if (tab?.id !== undefined) { forward(tab.id); return; }
-  chrome.tabs.query({active:true,lastFocusedWindow:true}).then(([t]) => { if (t?.id !== undefined) forward(t.id); }).catch(()=>{});
+  api.tabs.query({active:true,lastFocusedWindow:true}).then(([t]) => { if (t?.id !== undefined) forward(t.id); }).catch(()=>{});
 });
-chrome.tabs.onRemoved.addListener(tabId => {
+api.tabs.onRemoved.addListener(tabId => {
   queue = queue.catch(()=>{}).then(async()=>{
-    const {railRunLock:lock} = await chrome.storage.session.get('railRunLock');
-    if (lock?.tabId === tabId) await chrome.storage.session.remove('railRunLock');
-    await chrome.storage.session.remove(timingKey(tabId));
-    await chrome.storage.session.remove(statusKey(tabId));
+    const {railRunLock:lock} = await api.storage.session.get('railRunLock');
+    if (lock?.tabId === tabId) await api.storage.session.remove('railRunLock');
+    await api.storage.session.remove(timingKey(tabId));
+    await api.storage.session.remove(statusKey(tabId));
   });
 });
 

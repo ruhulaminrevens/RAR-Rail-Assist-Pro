@@ -1,8 +1,12 @@
-# RAR Rail Assist Pro — ব্যবহার-নির্দেশিকা (v0.9.2)
+# RAR Rail Assist Pro — ব্যবহার-নির্দেশিকা (v0.9.3)
 
 **আপনার পরিবার: ২/৩/৪টি সিটের মধ্যে অন্তত ২টি পাশাপাশি, aisle-এর একই পাশে। বাকি সিট একই বগিতে কাছাকাছি।**
 
 এই rule panel-এ বাধ্যতামূলক। পুরোনো loose seating preferences migrate হয়। Pair না পেলে extension ছড়ানো সিট নিয়ে Continue দেয় না।
+
+## v0.9.3: ফোনে Firefox
+
+Android ফোনে Firefox দিয়ে চালানোর ধাপ: [FIREFOX_ANDROID.bn.md](FIREFOX_ANDROID.bn.md)। একই account-এ ফোন আর PC দুটোতে একসাথে Run দেবেন না।
 
 ## v0.9.2: সিট পাওয়ার সম্ভাবনা বাড়ান (flexible)
 
