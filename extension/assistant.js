@@ -1,5 +1,9 @@
 (async function(){
   'use strict';
+  // Chrome / Edge: `chrome`. Firefox (desktop and Android): the promise-based `browser` namespace.
+  const chrome=globalThis.browser?.runtime?.id?globalThis.browser:globalThis.chrome;
+  // Per-document id for the worker (Firefox does not report sender.documentId).
+  const DOC=Math.random().toString(36).slice(2,12)+Date.now().toString(36);
   if(document.querySelector('rar-rail-assist'))return;
   const bootMs=globalThis.performance?.now?.()??0; // ms since this page's navigation started
   const loc=location.protocol==='file:'&&globalThis.RRPractice?.location?globalThis.RRPractice.location:location;
@@ -39,7 +43,13 @@
   let scanTimer=null,pageObserver=null,retired=false,pageLoadedByRun=false; // pageLoadedByRun: this page is a search the run itself opened (Arm/Auto Retry) // retired: this copy was orphaned by an extension reload/update
   let lastSiteTrip='',lastOptions='',openClasses=new Map(),outlines=[];
   const host=document.createElement('rar-rail-assist');
-  host.style.cssText='position:fixed;right:12px;top:12px;z-index:2147483600;display:block;color-scheme:light';
+  /* Phone (narrow screen, e.g. Firefox for Android): the panel sits at the bottom across the width and starts as the
+     small bar, so the railway page stays visible; tap the bar to open it. Desktop keeps the top-right panel. */
+  const narrow=globalThis.matchMedia?.('(max-width: 600px)');
+  const place=()=>{const phone=!!narrow?.matches;host.toggleAttribute('data-phone',phone);
+    host.style.cssText=phone?'position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));top:auto;z-index:2147483600;display:block;color-scheme:light'
+      :'position:fixed;right:12px;top:12px;z-index:2147483600;display:block;color-scheme:light';};
+  place();
   const shadow=host.attachShadow({mode:'open'});
   shadow.innerHTML=`<style>
   :host{all:initial;--ink:#12382e;--muted:#557266;--line:#cfe1d8;--field:#fffffff0;--edge:#b6d0c4;--green:#0e6a4e;--green-hi:#15855e;--red:#b5382b;
@@ -98,6 +108,13 @@
   @media(max-height:760px){.board{padding:7px 12px 7px 14px;margin-bottom:7px}.card,details.fold,label,.field{margin-bottom:7px}.card{padding:8px 9px}
     input,select,.seg button,.slots button{height:30px}#slotNote{display:none}.slots{margin-bottom:7px}.actionbar{padding:7px 10px 8px}.actionbar button{min-height:36px}}
   @media(max-width:360px){.slots{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  /* Phone: bottom sheet across the width, at most 72% of the screen high; the bar is the default; bigger touch targets. */
+  :host([data-phone]) .panel{width:100%;max-height:min(72dvh,calc(100dvh - 24px));border-radius:16px 16px 14px 14px}
+  :host([data-phone]) #mini{max-width:none;width:100%;padding:7px}
+  :host([data-phone]) #mini button{min-height:42px;font-size:13.5px}:host([data-phone]) #miniText{max-width:none}
+  :host([data-phone]) input,:host([data-phone]) select,:host([data-phone]) .seg button,:host([data-phone]) .slots button{height:40px;font-size:15px}
+  :host([data-phone]) header button{width:38px;height:38px}:host([data-phone]) .actionbar button{min-height:44px}
+  :host([data-phone]) .toggle input{width:20px;height:20px}:host([data-phone]) .board .status{max-height:6.5em}:host([data-phone]) #keysNote{display:none!important}
   @media(prefers-reduced-transparency:reduce){.panel{backdrop-filter:none;-webkit-backdrop-filter:none;background:#f3faf7}}
   @media(prefers-reduced-motion:reduce){*{transition:none!important}}
   </style><div id="wrap">
@@ -142,7 +159,7 @@
   const alive=()=>{try{return !!chrome.runtime?.id;}catch{return false;}};
   const $=id=>shadow.getElementById(id);
   const persist=()=>{if(!alive()){retire();return Promise.resolve();}try{return chrome.storage.local.set({[key]:cfg});}catch{retire();return Promise.resolve();}};
-  const send=message=>{if(!alive()){retire();return Promise.reject(new Error('Extension context invalidated.'));}try{return chrome.runtime.sendMessage(message);}catch(e){retire();return Promise.reject(e);}};
+  const send=message=>{if(!alive()){retire();return Promise.reject(new Error('Extension context invalidated.'));}try{return chrome.runtime.sendMessage({...message,doc:DOC});}catch(e){retire();return Promise.reject(e);}};
   function retire(){
     if(retired)return;retired=true;++epoch;busy=false;pending=false;paused=null;
     clearTimeout(timer);clearTimeout(retryTimer);clearInterval(heartbeat);clearTimeout(scanTimer);try{pageObserver?.disconnect();}catch{}
@@ -153,6 +170,8 @@
     for(const e of shadow.querySelectorAll('input,select,[data-slot],#run,#arm,#read,#preview,#reset,#stop,#miniAction,#miniStop,#seatPicker button,#diagnostics,#timing'))e.disabled=true;
   }
   const collapsed=value=>$('wrap').classList.toggle('collapsed',value);
+  if(host.hasAttribute('data-phone'))collapsed(true);
+  try{narrow?.addEventListener?.('change',place);}catch{}
   const phaseLabels={ready:'প্রস্তুত',armed:'সময়ের অপেক্ষা',train_search:'ট্রেন খোঁজা',coach_scan:'বগি যাচাই',fallback_selected:'Fallback',seat_selection:'সিট নির্বাচন',selection_confirmed:'সিট যাচাই',continue_dispatched:'Continue পাঠানো',checkout_observed:'Checkout দেখা গেছে',completed:'সম্পন্ন',error:'থেমেছে',cancelled:'বন্ধ করা হয়েছে',retry_wait:'আবার চেষ্টা',paused:'বিরতি',needs_user:'আপনার ধাপ',watching:'নজর রাখছি'};
   const toneOf=phase=>['error','cancelled'].includes(phase)?'stop':['armed','retry_wait','paused','needs_user'].includes(phase)?'wait':phase==='ready'?'idle':'go';
   const info=(message,error=false,phase)=>{if(phase)currentPhase=phase;$('phase').textContent=phaseLabels[currentPhase]||currentPhase;$('status').textContent=message;$('status').classList.toggle('error',error);
