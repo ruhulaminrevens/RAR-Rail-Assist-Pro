@@ -1,8 +1,23 @@
-# Architecture — RAR Rail Assist Pro v0.9.3
+# Architecture — RAR Rail Assist Pro v1.0.0-beta.1
+
+> v1.0 specifications: [01_PRD](01_PRD.md) · [02_AppFlow](02_AppFlow.md) · [03_UI_Spec](03_UI_Spec.md) · [04_TRD](04_TRD.md) ·
+> [05_Schema](05_Schema.md) · [06_Plan](06_Plan.md). This page describes the engine, adapter and safety gates, which v1.0
+> keeps unchanged; the side panel, seat policy and bounded retry are specified there.
+
+## v1.0 in one picture
+
+```
+sidepanel.html/js (view) ──port rar-sp-view──▶ assistant.js (the only Run controller; engine + adapter in the page)
+        │                                           │  state snapshots ◀── classic panel controls (hidden while the chip shows)
+        └──port rar-sp──▶ background.js: per-tab side panel enablement, open-panel registry, run lock, navigation, timing
+```
+Seat policy (`strict | normal | flexible`) only sets the engine's `strictRows` / `flexSeats` flags. Auto Retry always
+carries a limit (10–120 min) and an adaptive delay (chosen interval … 15 s) in `plan.retry`. Live Watch is removed.
+
 
 A Manifest V3 extension with no build step. The five content scripts are injected in this order on the two official hosts
 (`document_idle`, top frame only): `timing.js → core.js → site-adapter.js → engine.js → assistant.js`. A service worker
-(`background.js`) owns all cross-page state and forwards keyboard commands. The only permission is `storage`. The only
+(`background.js`) owns all cross-page state and forwards keyboard commands. Permissions: `storage` and (v1.0) `sidePanel`. The only
 network request the extension makes itself is the Arm clock reading: cookie-less `HEAD` requests to the same official
 site, of which only the `Date` header is read.
 
@@ -31,9 +46,7 @@ Run / Arm (panel)
            → Book Now (waits while the site keeps it disabled) → seat map
            coach discovery: check-first list, fits-the-request, open coach, then more advertised seats (skip list in Auto)
            miss → next target; all missed → combined no_group (retryable) or no_class
-           Live Watch (v0.9.0; removed from the panel in v0.9.2, engine path dormant): exactly one map reached, still open, no group → watch it in place for the user's window
-             (passes on DOM changes, ≥ 0.4 s apart, ≤ 0.8 s idle; read-only discovery, marks muted; hit → selection,
-             window over → no_group as before)
+           (Live Watch of v0.9.0 was removed from the panel in v0.9.2 and from the engine in v1.0)
              after a switch: map unchanged for 80 ms; suspicious map: unchanged for 240 ms in total (cap 1600 ms)
            choose group (v0.9.1): full count first; per count close rows, then (unless strictRows) the rest anywhere in
              the coach with one adjacent pair; inside a coach the natural block shape first (1: two-seat block seat;
@@ -53,7 +66,7 @@ Run / Arm (panel)
            verify again → beforeContinueClick → click Continue Purchase → timing_dispatch
   └─ finish(): run status, timing save, release lock
   └─ on failure: retryable + nothing selected + no blocker + within the time limit
-       → wait 2–10 s → navigate (fresh search, attempt + 1) → resume on the new page; otherwise finish(error)
+       → wait (chosen 2–10 s, adaptive up to 15 s when the site was slow; limit 10–120 min in every mode) → navigate (fresh search, attempt + 1) → resume on the new page; otherwise finish(error)
   └─ tab hidden during Auto Retry, before any seat click (`check()` throws code `hidden`):
        → pause: release the lock, no click or search → tab visible → acquire again → fresh search at once
        (after a seat click, or without Auto Retry, a hidden tab still finishes the run with an error)
@@ -90,8 +103,8 @@ Outcomes are kept separate on purpose: *seat acknowledged*, *selection verified*
   being renewed); the wait is bounded (10 s) and clicks nothing.
 - A click is sent a second time only when the button uses the site's own class names, never showed `request_pending`,
   and is still plainly free 1.5 s later (the site did not take it). Once.
-- Live Watch only reads the open map and changes the coach dropdown (a page-only change on the official site); it clicks
-  no seat and opens no BOOK NOW.
+- The side panel never touches the site: it can only press the in-page panel's own controls through an allow-listed,
+  sender-checked port (v1.0), so every gate above applies unchanged.
 
 ## Storage keys
 
@@ -102,6 +115,10 @@ Outcomes are kept separate on purpose: *seat acknowledged*, *selection verified*
 | `session` | `railRunLock` | `{tabId, token, until, navigation?}`; `navigation.plan.retry` carries `{attempt, startedAt, every, limit}` |
 | `session` | `railRunStatus:<tabId>` | Last terminal run status for that tab (survives same-tab reload) |
 | `session` | `railTimingTab:<tabId>` | Timing segments, pending Continue intent, expected seats, handoff state |
+| `session` | `railSidePanel:<tabId>` | v1.0: a side panel is connected for that tab |
+| `local` | `rarPanelUi` | v1.0: side panel theme and mode (`side` / `floating`) |
+
+v1.0 preference changes (`seatPolicy`, `policyReview`, `retryLimit` 10–120, removed keys): [05_Schema.md](05_Schema.md).
 
 Closing a tab removes its lock (if it owns it), its status and its timing record.
 

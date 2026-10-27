@@ -1,5 +1,32 @@
 # Validation
 
+## v1.0.0-beta.1 — 28 October 2026 (pre-release)
+
+- **Automated:** 384 tests pass with Node 22 (`npm test`); `npm run check` passes (104 release files).
+  - New test files:
+    - `v100-core`: policy flags, migration, retry limits, adaptive delay bounds, slow rule, explanation.
+    - `v100-panel`: review gate, plan flags, explanation in the result, limits in every mode, deadline across reloads, adaptive delay through real page reloads, rate-limit blocker.
+    - `v100-background`: per-tab enablement, registry, sender check, `sp_status`, shortcut open/close, Firefox.
+    - `v100-bridge`: view modes, chip, sender validation, allow-listed actions, disabled while running, Stop, single controller, Floating, reload without flash, tone delegation, orphaned page.
+    - `v100-sidepanel`: binding, rendering, actions, focus kept, Esc, reconnect, no railway page, Floating, retired, theme.
+    - `v100-layout-scale`: same seats at zoom 67–200 % and any offset, for 1–4 seats and every policy.
+- **Benchmarks:** `scripts/benchmark.cjs`: 116/206/246 rect reads for 55/100/120 seats (the side panel bridge reads no seat-map DOM). `scripts/benchmark_seats.cjs`, p50: 3 seats 1.3 ms; 4 seats 3.7 ms (close rows) and 8.1 ms (any rows).
+- **Real Chromium 141 (Playwright), fictional mock site** (`qa/run.sh`). The panel page was opened in its own window with `?tab=`, because the side-panel container cannot be driven:
+  - `chrome.sidePanel`:
+    - The railway tab is `{enabled:true, path:'sidepanel.html'}`.
+    - Another tab is `{enabled:false}`, and the global default is `{enabled:false}`.
+    - Behaviour is `openPanelOnActionClick:true`.
+  - Run from the panel, 3 seats: GHA-5, 6, 9 selected, Continue → checkout card in the panel in 3.2 s. The page showed only the chip.
+  - Auto Retry: RELEASE_AFTER=2, so attempts 1–2 had 0 tickets and attempt 3 reached checkout (9.7 s, 3 searches). Every reloaded page showed the chip from its first frame. The classic panel was seen only once, before the panel was opened.
+  - Esc in the panel during the retry wait stopped the run 87 ms later, with no further Search.
+  - Floating on → classic panel and the notice; back → chip.
+  - Closing the panel restored the classic panel in 22 ms.
+  - Page width 900, 1000, 1093 and 1366 px, and device scale 1.25: the same seats every time.
+  - 4 seats: GHA-3…6. 1 seat: GA-6.
+  - Panel screenshots at 360, 420 and 480 px in dark and light: no horizontal overflow.
+- **Firefox package:** `web-ext lint` gives 0 errors and 1 warning (static shadow template, as in 0.9.3). The manifest has no side panel keys (tested).
+- **Not run:** the live railway site, Microsoft Edge, Chrome 114–115, a real side-panel container (open/close by toolbar or shortcut), Firefox on a phone.
+
 ## v0.9.4 — 15 October 2026
 
 - **Phone report (0.9.3, Firefox for Android):**

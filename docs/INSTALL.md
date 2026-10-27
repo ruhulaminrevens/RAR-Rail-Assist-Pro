@@ -31,7 +31,7 @@ Folder খুললে ভেতরে `manifest.json`, `assistant.js`, `backgro
 2. ডান দিকের উপরে **Developer mode** চালু করুন।
 3. **প্রথমবার Pro:** Original RAR Rail Assist থাকলে সেটা বন্ধ (toggle off) করুন; দুটো একসাথে চালু রাখবেন না। Original-এর settings Pro-তে নিজে থেকে আসে না, Pro-তে পছন্দগুলো আবার দিন। **আগে থেকে Pro থাকলে** এই অংশ নয়, নিচের "Update" দেখুন; Remove করবেন না।
 4. **Load unpacked** চাপুন, তারপর ধাপ ২-এর folder-টা বেছে নিন (যেটার ভেতরে `manifest.json` আছে)।
-5. তালিকায় সবুজ train icon-সহ **RAR Rail Assist** আর তার version (যেমন 0.9.4) দেখা যাবে। চাইলে puzzle (🧩) icon থেকে pin করে রাখুন।
+5. তালিকায় সবুজ train icon-সহ **RAR Rail Assist** আর তার version (যেমন 1.0.0-beta.1) দেখা যাবে। চাইলে puzzle (🧩) icon থেকে pin করে রাখুন।
 
 ## ৪. Edge-এ install
 
@@ -42,8 +42,8 @@ Folder খুললে ভেতরে `manifest.json`, `assistant.js`, `backgro
 ## ৫. ঠিকমতো install হলো কিনা দেখা
 
 1. `https://eticket.railway.gov.bd`-এ যান। আগে থেকে খোলা থাকলে tab Refresh করুন।
-2. ডান দিকের উপরে সবুজ panel আসবে, তাতে লেখা থাকবে **Pro · Smart family booking · 0.9.4** (অথবা আপনার install করা version)।
-3. Toolbar-এর extension icon চাপলে, বা **Alt+Shift+H** দিলে, panel দেখানো বা লুকানো যায়।
+2. **v1.0 beta (Chrome / Edge):** toolbar-এর extension icon চাপুন (বা **Alt+Shift+H**)। ব্রাউজারের পাশে **Side Panel** খুলবে, তাতে লেখা থাকবে **Pro · Smart family booking · 1.0.0-beta.1**। পাতার উপরে ডানে শুধু ছোট একটা status chip থাকবে। Side Panel বন্ধ করলে পাতার ভেতরের পুরোনো panel ফিরে আসে। Side Panel ডানে না বামে বসবে আর কত চওড়া হবে, সেটা browser-এর setting (Chrome: Settings → Appearance → Side panel position; চওড়া টেনে বদলানো যায়)।
+3. **Stable 0.9.4 ও Firefox:** ডান দিকের উপরে সবুজ panel আসে; toolbar icon বা **Alt+Shift+H** দিলে দেখানো বা লুকানো যায়।
 
 ## Keyboard shortcut
 

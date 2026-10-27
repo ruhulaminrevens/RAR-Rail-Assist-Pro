@@ -1,5 +1,50 @@
 # Version history
 
+## 1.0.0-beta.1 — Native Side Panel Edition (beta) · 28 October 2026
+
+Pre-release on branch `beta/v1.0.0-beta.1`; v0.9.4 remains the stable "latest" and the rollback. Manifest `version` 0.99.1
+(numeric, for Chromium and AMO), `version_name` 1.0.0-beta.1. Specs: `docs/01_PRD.md` … `docs/06_Plan.md`, `CLAUDE.md`, `.cursorrules`.
+
+### Added
+- **Native side panel (Chrome / Edge, `sidePanel` permission).**
+  - `sidepanel.html` / `.css` / `.js`: dark default, light and system themes; layout for 360–480 px; fixed header, status and action bar; accessible labels; Esc = Stop.
+  - The worker disables the panel globally and enables it per railway tab (`host_permissions` = the two content-script hosts; no new install warning). The toolbar icon opens it (`openPanelOnActionClick`), and `toggle-panel` opens or closes it (`open` 116+, `close` 141+, feature-detected).
+  - A panel registers on port `rar-sp` (memory + `railSidePanel:<tabId>` in session storage). A reloaded page asks `sp_status` and starts with the status chip, so no classic panel flashes.
+  - Page bridge (`rar-sp-view`):
+    - Only this extension's `sidepanel.html` may connect. A newer port replaces an older one.
+    - State snapshots are coalesced (40 ms) and sent on change.
+    - Allow-listed actions press the same in-page controls, so every check and disabled state is the classic panel's. The result tone plays in the panel.
+  - Page status chip (phase, one line, Stop while running).
+  - **Floating mode** (`rarPanelUi.mode`): the classic panel takes over and the side panel shows a notice. Closing the panel restores the classic panel.
+- **Seat policy** `strict | normal | flexible` (`C.policyFlags`, `C.migratePolicy`) replaces the `strictRows` + `flexSeats` toggles.
+  - The engine flags and ranking are unchanged.
+  - Both legacy flags on → `policyReview`: Run and Arm refuse until a policy is chosen.
+  - Legacy keys are dropped on save.
+- **Seat explanation** (`C.explainSeats`): coach, seats, pair, row situation, reduced count, policy. Shown in the result and on the side panel card.
+- **Bounded adaptive Auto Retry.**
+  - Limits: 10/30/60/90/120 min, default 60, in every mode. The old "until Stop" (0) migrates to 60. A v0.9.x plan in flight with limit 0 is bounded too.
+  - `C.retryDelay`: the delay is never below the chosen interval and at most 15 s. A slow attempt (page load > 6 s, train/class > 4 s, or `site_busy`; `C.attemptSlow`) adds half. A normal one removes half of the extra.
+  - `plan.retry.delay` travels with the navigation. `startedAt` is copied unchanged, so the deadline holds across reloads, pause and resume.
+- `blocker()` also stops on "rate limit", "too many attempts" and "request limit exceeded".
+- `qa/`: real-Chromium side panel QA on the fictional mock site (`qa/run.sh`; not part of `npm test`).
+
+### Removed
+- Live Watch: engine `watch()`, its muted timing wrapper, `watch_ms`, the `watching` phase, and the `watch` / `closeRows` / `strictRows` / `flexSeats` preferences (after migration).
+
+### Changed
+- `npm run check`:
+  - `version` must be numeric, and `version_name` must equal `package.json`.
+  - Permissions must be `storage` + `sidePanel`, with exact `host_permissions`, and the side panel page packaged.
+- Packaging names files by the display version.
+  - The Firefox build strips `side_panel`, `sidePanel`, `version_name` and the side panel files.
+  - The release workflow publishes a `-beta.N` version as a GitHub **pre-release** (never "latest").
+- The test harness's `performance.now()` is page-relative, as in a browser.
+
+### Validation
+- 384 tests pass (345 before; 39 new across 7 new files and the updated old ones).
+- `npm run check` passes.
+- Real Chromium mock QA (see VALIDATION). Not run on the live site, on Edge or on a phone.
+
 ## 0.9.4 — Auto Retry on Firefox for Android: default official search route · 15 October 2026
 
 The user's first phone run (Firefox for Android, 0.9.3) stopped after attempt 1 with "Open one normal official train search first so its route can be recognised". The results page had been reached without the route in the address bar, so no search template was learned and Auto Retry could not build its fresh-search URL.
