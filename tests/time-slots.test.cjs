@@ -91,7 +91,7 @@ test('slot scan respects skipped and XTR coaches; normal specific-train path rem
 test('compact UI moves XTR into more options, replaces manual number with four slots, keeps selected train mode',async()=>{
  const h=await harness({fixture:slotFixture()});assert.equal(h.$('trainNumber'),null);assert.ok(h.$('advancedBox').contains(h.$('includeExtra')));
  assert.equal(h.$('slotBox').hidden,false);assert.equal(h.$('autoRetry').checked,true);assert.equal(h.$('autoRetry').disabled,true);
- assert.equal(h.$('retryLimitLabel').hidden,true);selectSlot(h);assert.match(h.$('preflight').textContent,/Auto 12am–6am/);
+ assert.equal(h.$('retryLimitLabel').hidden,false);selectSlot(h);assert.match(h.$('preflight').textContent,/Auto 12am–6am/);
  h.choose();assert.equal(h.$('slotBox').hidden,true);assert.equal(h.$('autoRetry').checked,true); // Pro: specific-train retry is on by defaultassert.equal(h.$('autoRetry').disabled,false);assert.equal(h.$('retryLimitLabel').hidden,false);
  h.$('train').value='';h.$('train').onchange();assert.equal(h.$('slotBox').hidden,false);assert.match(h.$('preflight').textContent,/Auto 12am–6am/);assert.equal(h.storage['rarRailAuto2:eticket.railway.gov.bd'].autoRetry,true);
 });
@@ -101,7 +101,7 @@ test('slot choice is mandatory; no implicit all-day or first-train booking',asyn
 test('slot miss refreshes same URL and resumes exact Auto plan across successive page loads',async()=>{
  const f=slotFixture({trains:[{id:'771',time:'02:00 AM',counts:{SNIGDHA:0}}]}),h=await harness({fixture:f});selectSlot(h);await h.$('run').onclick();await h.settle();assert.equal(h.$('phase').textContent,'আবার চেষ্টা');
  await h.advance(3000);assert.equal(h.messages.filter(m=>m.type==='reload').length,1);assert.equal(h.messages.filter(m=>m.type==='assigned').length,0);
- const nav=h.messages.find(m=>m.type==='navigate');assert.equal(nav.plan.trainId,'');assert.equal(nav.plan.timeSlot,'00-06');assert.equal(nav.plan.retry.limit,0);assert.equal(nav.plan.retry.attempt,2);assert.equal(nav.plan.refreshAtStart,false);
+ const nav=h.messages.find(m=>m.type==='navigate');assert.equal(nav.plan.trainId,'');assert.equal(nav.plan.timeSlot,'00-06');assert.equal(nav.plan.retry.limit,3600000);assert.equal(nav.plan.retry.attempt,2);assert.equal(nav.plan.refreshAtStart,false);
  const h2=await harness({fixture:slotFixture({trains:[{id:'771',counts:{SNIGDHA:0}}]}),session:h.session,storage:h.storage,documentId:'reload-2',now:Date.parse('2026-09-13T01:59:04Z')});
  await h2.advance(3000);assert.equal(h2.messages.filter(m=>m.type==='reload').length,1);assert.equal(h2.messages.find(m=>m.type==='navigate').plan.retry.attempt,3);
  const h3=await harness({fixture:slotFixture(),session:h2.session,storage:h2.storage,documentId:'reload-3',now:Date.parse('2026-09-13T01:59:08Z')});await h3.settle();

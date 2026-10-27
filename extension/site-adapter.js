@@ -347,7 +347,7 @@
       if(anyWhere('button',e=>/^i agree$/i.test(text(e))))return {kind:'terms',message:'সাইটের terms নিজে পড়ে I AGREE চাপুন।'};
       const frames=allWhere('iframe',e=>/captcha|turnstile/i.test((e.title||'')+' '+(e.getAttribute('src')||''))).filter(e=>rect(e).height>65);
       if(frames.length)return {kind:'verification',message:'সাইটের CAPTCHA / verification নিজে সম্পূর্ণ করুন।'};
-      if(anyWhere('[role="alert"],h1,h2',e=>/checking your browser|verify.*human|access denied|too many requests|waiting room|you are in.*queue|automated traffic/i.test(text(e))))return {kind:'verification',message:'সাইটের queue / access / verification message দেখাচ্ছে। সাইটে নিজে পরের ধাপ নিন।'};
+      if(anyWhere('[role="alert"],h1,h2',e=>/checking your browser|verify.*human|access denied|too many (?:requests|attempts)|rate.?limit(?:ed)?|request limit exceeded|waiting room|you are in.*queue|automated traffic/i.test(text(e))))return {kind:'verification',message:'সাইটের queue / access / verification message দেখাচ্ছে। সাইটে নিজে পরের ধাপ নিন।'};
       const dialogs=allWhere('[role="dialog"],.swal2-container,.swal2-popup,.modal.show,.modal.in',e=>!!text(e));
       const other=dialogs.find(e=>/additional|service charge|are you sure|attention|captcha|queue|access denied|verification|error|unable|failed/i.test(text(e)));
       if(other)return {kind:'dialog',message:'সাইটে একটি notice / charge / verification dialog খোলা আছে। পড়ে নিজে সম্পূর্ণ করুন, তারপর আবার Run দিন।'};

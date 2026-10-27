@@ -11,6 +11,9 @@
   home page of the **same** official site, without cookies or cache, and read only the HTTP `Date` header to learn the
   site's clock. Nothing is sent in them, and no other header or body is read.
 - Store panel preferences in `chrome.storage.local` and run, timing and handoff state in `chrome.storage.session`.
+- v1.0: show its controls in the browser's own **Side Panel** on those two sites only. The side panel is an extension page
+  that only displays the panel state and passes the user's own button presses to the page through an allow-listed
+  message port; it never reads or clicks the site itself.
 
 ## What it must never do
 
@@ -19,9 +22,10 @@
   above.
 - Collect, store or transmit passwords, OTPs, passenger details, contact details or payment information.
 - Accept any other notice, terms box or extra-charge dialog on the user's behalf, or submit payment.
-- Run parallel bookings across tabs or accounts.
+- Run parallel bookings across tabs or accounts, or retry without a time limit (Auto Retry stops after at most 120 minutes).
 
-Manifest permissions are limited to `storage`, plus the two exact HTTPS host matches. `scripts/check.cjs` fails the build
+Manifest permissions are limited to `storage` and `sidePanel` (v1.0; no install warning), plus the two exact HTTPS host
+matches (as content-script matches and as `host_permissions`, used only to enable the side panel on those tabs). `scripts/check.cjs` fails the build
 if the permissions, hosts, `externally_connectable` or `web_accessible_resources` change.
 
 ## Reporting a problem

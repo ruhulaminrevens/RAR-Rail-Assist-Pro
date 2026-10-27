@@ -38,7 +38,9 @@ async function harness(options={}){
   const fetchCalls=[];
   const fetch=options.fetch||(options.serverSkew===undefined?undefined:async(url,init)=>{fetchCalls.push({url:String(url),method:init?.method,credentials:init?.credentials});
     return {headers:{get:k=>k.toLowerCase()==='date'?new Date(Math.floor((now+options.serverSkew)/1000)*1000).toUTCString():null}};});
-  const context=vm.createContext({fetch,document,location,chrome,RRCore:C,RRAdapter:{...A,create:()=>f.adapter},RREngine:E,RRTiming:T,navigator:{userAgent:'synthetic-full-integration'},innerWidth:options.viewport?.w,innerHeight:options.viewport?.h,console:{warn:(...s)=>errors.push(s.join(' '))},Date:Clock,URL,Blob,crypto:{randomUUID:()=>`token-${++serial}`},HTMLSelectElement:window.HTMLSelectElement,Event:window.Event,performance:{now:()=>now},
+  const pageStart=now-(options.bootMs??400);
+  const context=vm.createContext({fetch,document,location,chrome,RRCore:C,RRAdapter:{...A,create:()=>f.adapter},RREngine:E,RRTiming:T,navigator:{userAgent:'synthetic-full-integration'},innerWidth:options.viewport?.w,innerHeight:options.viewport?.h,console:{warn:(...s)=>errors.push(s.join(' '))},Date:Clock,URL,Blob,crypto:{randomUUID:()=>`token-${++serial}`},HTMLSelectElement:window.HTMLSelectElement,Event:window.Event,performance:{now:()=>now-pageStart}, // like a browser: ms since this page started (v1.0 slow-attempt rule reads it)
+    
     MutationObserver:class{constructor(cb){this.cb=cb;}observe(){mutations.push(this);}disconnect(){this.dead=true;}},addEventListener:()=>{},setTimeout:(fn,ms)=>{const id=++serial;timers.set(id,{fn,at:now+ms,repeat:0});return id;},clearTimeout:id=>timers.delete(id),setInterval:(fn,ms)=>{const id=++serial;timers.set(id,{fn,at:now+ms,repeat:ms});return id;},clearInterval:id=>timers.delete(id)});
   const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));};
   vm.runInContext(fs.readFileSync(require.resolve('../extension/assistant.js'),'utf8'),context);await settle();
