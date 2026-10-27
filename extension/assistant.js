@@ -8,10 +8,15 @@
   const bootMs=globalThis.performance?.now?.()??0; // ms since this page's navigation started
   const loc=location.protocol==='file:'&&globalThis.RRPractice?.location?globalThis.RRPractice.location:location;
   const C=globalThis.RRCore,A=globalThis.RRAdapter,adapter=A.create({document,location:loc});
-  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.9.4';
+  const VERSION=(()=>{try{const m=chrome.runtime.getManifest?.();return m?.version_name||m?.version;}catch{return null;}})()||'1.0.0-beta.1';
   const key=`rarRailAuto2:${loc.hostname}`,stored=(await chrome.storage.local.get(key))[key]||{};
   // The disclaimer opt-in is one decision for both official hosts (same railway e-ticket terms), unlike per-host preferences.
   const AGREE_KEY='rarRailAgree',agreeShared=(await chrome.storage.local.get(AGREE_KEY))[AGREE_KEY];
+  /* v1.0 view modes (docs/02_AppFlow.md §2). The worker says whether a native side panel is open for this tab, so a page
+     that an Auto Retry search just reloaded shows only the status chip at once (no flash of the classic panel). */
+  const UI_KEY='rarPanelUi';let uiMode='side',spExpected=false;
+  try{uiMode=(await chrome.storage.local.get(UI_KEY))[UI_KEY]?.mode==='floating'?'floating':'side';}catch{}
+  try{spExpected=!!(await chrome.runtime.sendMessage({type:'sp_status',doc:DOC}))?.open;}catch{}
   const cfg={count:2,mode:'prefer_adjacent',advance:true,trainId:'',coach:'auto',includeExtra:false,trip:null,template:null,...stored};
   delete cfg.timingMode; // unused setting from older versions
   cfg.advance=true; // User-authorized automatic Continue; migrate previously saved false.
@@ -42,7 +47,7 @@
   let lastRunResult=null,currentPhase='ready',checkoutExpected=null,activeRetry=null,checkoutAlerted=false,claiming=true; // Terminal outcome is also mirrored in session storage.
   let paused=null,retryPlan=null,shownBlocker=null,agreeClicks=0; // Auto Retry pause (tab hidden), last failed attempt, blocker on the board
   let scanTimer=null,pageObserver=null,retired=false,pageLoadedByRun=false; // pageLoadedByRun: this page is a search the run itself opened (Arm/Auto Retry) // retired: this copy was orphaned by an extension reload/update
-  let lastSiteTrip='',lastOptions='',openClasses=new Map(),outlines=[],lastExplanation=null;
+  let lastSiteTrip='',lastOptions='',openClasses=new Map(),outlines=[],lastExplanation=null,spPort=null,spStateTimer=null,spLast='',spWait=null;
   const host=document.createElement('rar-rail-assist');
   /* Phone (narrow screen, e.g. Firefox for Android): the panel sits at the bottom across the width and starts as the
      small bar, so the railway page stays visible; tap the bar to open it. Desktop keeps the top-right panel. */
@@ -116,9 +121,17 @@
   :host([data-phone]) input,:host([data-phone]) select,:host([data-phone]) .seg button,:host([data-phone]) .slots button{height:40px;font-size:15px}
   :host([data-phone]) header button{width:38px;height:38px}:host([data-phone]) .actionbar button{min-height:44px}
   :host([data-phone]) .toggle input{width:20px;height:20px}:host([data-phone]) .board .status{max-height:6.5em}:host([data-phone]) #keysNote{display:none!important}
+  /* v1.0 status chip: the only page UI while the native side panel is in charge. */
+  #chip{display:none;align-items:center;gap:8px;max-width:min(400px,calc(100vw - 24px));min-height:36px;padding:3px 4px 3px 12px;border-radius:999px;
+    background:linear-gradient(145deg,rgba(12,62,49,.96),rgba(14,79,61,.93));color:#fff;border:1px solid #ffffff35;box-shadow:0 7px 22px #092b2345;font-size:12.5px}
+  #chip .dot{width:8px;height:8px;border-radius:50%;background:#a3bcb1;flex-shrink:0}#chip[data-tone="go"] .dot{background:#2fd08f}#chip[data-tone="wait"] .dot{background:#ffc531}#chip[data-tone="stop"] .dot{background:#ff6b5c}
+  #chipText{min-width:0;max-width:46ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #chipStop{flex-shrink:0;padding:5px 12px;border-radius:999px;background:#103d33cc;color:#ff9a9a;border-color:#e45c5c;box-shadow:none}
+  .sp .panel,.sp #mini{display:none!important}.sp #chip{display:flex}
   @media(prefers-reduced-transparency:reduce){.panel{backdrop-filter:none;-webkit-backdrop-filter:none;background:#f3faf7}}
   @media(prefers-reduced-motion:reduce){*{transition:none!important}}
   </style><div id="wrap">
+  <div id="chip" data-tone="idle" role="status" aria-live="polite" title="RAR Rail Assist Pro · বিস্তারিত Side Panel-এ"><span class="dot" aria-hidden="true"></span><span id="chipText">RAR Rail Assist Pro · Side Panel</span><button id="chipStop" hidden>Stop</button></div>
   <div id="mini" class="mini" data-tone="idle"><button id="expand" title="Panel খুলুন"><span id="miniText">RAR Rail Assist Pro</span></button><button id="miniAction">Run</button><button id="miniStop">Stop</button></div>
   <section class="panel" aria-label="RAR Rail Assist Pro">
   <header><div class="brand"><h1>RAR Rail Assist Pro</h1><small>Pro · Smart family booking · ${VERSION}</small></div><button id="collapse" title="ছোট করুন" aria-label="Panel ছোট করুন">−</button></header>
@@ -167,7 +180,8 @@
     currentPhase='needs_user';$('phase').textContent=phaseLabels.needs_user;$('status').classList.remove('error');
     $('status').textContent=$('miniText').textContent='RAR Rail Assist Pro update বা Reload হয়েছে। নতুন version চালাতে এই tab Refresh করুন।';
     $('board').dataset.tone=$('mini').dataset.tone='wait';
-    for(const e of shadow.querySelectorAll('input,select,[data-slot],#run,#arm,#read,#preview,#reset,#stop,#miniAction,#miniStop,#seatPicker button,#diagnostics,#timing'))e.disabled=true;
+    for(const e of shadow.querySelectorAll('input,select,[data-slot],#run,#arm,#read,#preview,#reset,#stop,#miniAction,#miniStop,#chipStop,#seatPicker button,#diagnostics,#timing'))e.disabled=true;
+    updateChip();try{spPort?.disconnect();}catch{}spPort=null;
   }
   const collapsed=value=>$('wrap').classList.toggle('collapsed',value);
   if(host.hasAttribute('data-phone'))collapsed(true);
@@ -175,7 +189,7 @@
   const phaseLabels={ready:'প্রস্তুত',armed:'সময়ের অপেক্ষা',train_search:'ট্রেন খোঁজা',coach_scan:'বগি যাচাই',fallback_selected:'Fallback',seat_selection:'সিট নির্বাচন',selection_confirmed:'সিট যাচাই',continue_dispatched:'Continue পাঠানো',checkout_observed:'Checkout দেখা গেছে',completed:'সম্পন্ন',error:'থেমেছে',cancelled:'বন্ধ করা হয়েছে',retry_wait:'আবার চেষ্টা',paused:'বিরতি',needs_user:'আপনার ধাপ'};
   const toneOf=phase=>['error','cancelled'].includes(phase)?'stop':['armed','retry_wait','paused','needs_user'].includes(phase)?'wait':phase==='ready'?'idle':'go';
   const info=(message,error=false,phase)=>{if(phase)currentPhase=phase;$('phase').textContent=phaseLabels[currentPhase]||currentPhase;$('status').textContent=message;$('status').classList.toggle('error',error);
-    const tone=error?'stop':toneOf(currentPhase);$('board').dataset.tone=tone;$('mini').dataset.tone=tone;$('miniText').textContent=message.split('\n')[0];};
+    const tone=error?'stop':toneOf(currentPhase);$('board').dataset.tone=tone;$('mini').dataset.tone=tone;$('miniText').textContent=message.split('\n')[0];updateChip();};
   const attempt=fn=>{try{return fn();}catch{return null;}};
   const clearPreview=()=>{for(const [e,a,b]of outlines){e.style.outline=a;e.style.outlineOffset=b;}outlines=[];};
   function options(el,items,value){
@@ -196,6 +210,8 @@
       titleTimer=setTimeout(()=>{document.title=titleBase;},20000);
     }catch{}
     if(!cfg.sound)return;
+    // With the side panel in charge the tone plays there (the user's click was in the panel, so its audio is allowed).
+    if(spPort&&uiMode==='side'){try{spPort.postMessage({type:'alert',kind});return;}catch{}}
     try{
       unlockAudio();if(!audio||audio.state==='closed')return;
       const tones=kind==='success'?[[880,0],[1320,.16]]:[[330,0],[262,.22]];
@@ -361,7 +377,7 @@
     for(const e of shadow.querySelectorAll('input,select,[data-slot],#seatPicker button,#run,#arm,#read,#preview,#reset'))e.disabled=locked||isBlocked;
     $('autoAgree').disabled=locked; // must stay usable while the disclaimer itself is the blocker
     $('autoRetry').disabled=locked||isBlocked||slotMode();
-    $('stop').disabled=$('miniStop').disabled=!(busy||pending);
+    $('stop').disabled=$('miniStop').disabled=!(busy||pending);updateChip();
     const selected=(attempt(()=>adapter.selectedAnywhere())||[]).length;
     const miniAction=$('miniAction');miniAction.hidden=atCheckout();$('miniStop').hidden=atCheckout();
     if(locked){miniAction.textContent=paused?'Paused':busy?'Running':'Wait';miniAction.dataset.action='none';miniAction.disabled=true;}
@@ -635,7 +651,7 @@
       if(scheduled){A.safeSearchURL(loc.origin,plan.trip,cfg.template);plan.refreshAtStart=true;target=C.dhakaTime($('releaseDate').value,$('releaseTime').value);const delay=target-serverNow();if(delay<=0||delay>7200000)throw new Error('Release সময় এখন থেকে ২ ঘণ্টার মধ্যে দিন।');}
     }catch(e){info(e.message,true);return;}
     unlockAudio();clearTimeout(titleTimer);if(titleBase!==null){document.title=titleBase;}
-    lastRunResult=null;continueSent=false;currentPhase=scheduled?'armed':'train_search';pending=true;const runEpoch=++epoch,newToken=crypto.randomUUID();render();
+    lastRunResult=null;lastExplanation=null;continueSent=false;currentPhase=scheduled?'armed':'train_search';pending=true;const runEpoch=++epoch,newToken=crypto.randomUUID();render();
     await send({type:'run_status_clear'}).catch(()=>{});if(runEpoch!==epoch)return;
     const result=await send({type:'acquire',token:newToken}).catch(()=>null);
     if(runEpoch!==epoch){if(result?.ok)await send({type:'release',token:newToken}).catch(()=>{});return;}pending=false;
@@ -656,7 +672,7 @@
       const seconds=Math.ceil((target-now)/1000);$('clock').textContent=`${String(Math.floor(seconds/3600)).padStart(2,'0')}:${String(Math.floor(seconds/60)%60).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;timer=setTimeout(tick,Math.min(200,Math.max(10,target-now)));
     };info('Armed: নির্ধারিত বাংলাদেশ সময়ে (সাইটের ঘড়িতে) একবার fresh Search করে চালাবে। এই tab সামনে রাখুন।',false,'armed');tick();
   }
-  $('collapse').onclick=()=>collapsed(true);$('expand').onclick=()=>collapsed(false);$('stop').onclick=$('miniStop').onclick=()=>finish('Stopped. Selected সিট থাকলে সাইটে দেখে পরের ধাপ নিন।',false,true);
+  $('collapse').onclick=()=>collapsed(true);$('expand').onclick=()=>collapsed(false);$('stop').onclick=$('miniStop').onclick=$('chipStop').onclick=()=>finish('Stopped. Selected সিট থাকলে সাইটে দেখে পরের ধাপ নিন।',false,true);
   $('miniAction').onclick=()=>{$('miniAction').dataset.action==='inspect'?collapsed(false):$('miniAction').dataset.action==='run'&&start(false);};
   $('run').onclick=()=>start(false);$('arm').onclick=()=>start(true);$('read').onclick=()=>{lastOptions='';scan();};
   for(const b of shadow.querySelectorAll('#seatPicker button'))b.onclick=()=>{if(b.disabled)return;$('count').value=b.dataset.n;$('count').onchange();};
@@ -715,6 +731,90 @@
     else if(m.command==='stop-run'&&(busy||pending))finish('Stopped (keyboard shortcut)। Selected সিট থাকলে সাইটে দেখে পরের ধাপ নিন।',false,true);
   });
   document.addEventListener('click',e=>{const button=e.target.closest?.('button.book-now-btn');if(!button)return;for(const t of adapter.trains())if(t.card.contains(button))for(const label of t.card.querySelectorAll('span.seat-class-name')){const name=A.norm(label.textContent),section=attempt(()=>adapter.classSection(t.id,name));if(section?.button===button)openClasses.set(t.id,name);}},true);
+  /* ---- v1.0 native side panel bridge (docs/05_Schema.md §3) ----
+     The side panel is a second VIEW of this one controller. It receives a snapshot of the panel (texts, control values,
+     disabled/hidden states) and sends allow-listed actions that press these same controls, so every check, disabled
+     state and safety rule is exactly the classic panel's. Only this extension's sidepanel.html may connect. */
+  const CONTROL_IDS=['date','className','train','coach','minCount','seatPolicy','includeExtra','autoRetry','sound','autoAgree','retryEvery','retryLimit','backup1','backup2','coachFirst','coachSkip','releaseDate','releaseTime'];
+  const BUTTON_IDS=['run','stop','arm','read','preview','diagnostics','timing','reset'];
+  const TEXT_IDS=['phase','status','retryInfo','trip','pageState','preflight','advancedState','retryNote','policyNote','backupCount','coachPrefInfo','clock','keysNote','slotNote','checkoutTitle','checkoutSeats'];
+  const HIDE_IDS=['bookingSetup','checkoutCard','actionbar','minRow','slotBox','backupBox','retryOpts','retryLimitLabel','agreeNote','retryInfo'];
+  function applyView(){
+    const side=uiMode==='side'&&(!!spPort||spExpected);
+    $('wrap').classList.toggle('sp',side);updateChip();
+  }
+  function updateChip(){
+    const chip=$('chip');if(!chip)return;
+    chip.dataset.tone=$('board').dataset.tone||'idle';
+    const first=($('status').textContent||'').split('\n')[0];
+    $('chipText').textContent=`${$('phase').textContent}${first?` · ${first}`:''}`;
+    $('chipStop').hidden=!(busy||pending)||retired;
+    pushState(false); // coalesced; also driven by the shadow-root MutationObserver below
+  }
+  function viewState(){
+    const controls={};
+    for(const id of CONTROL_IDS){const e=$(id);if(!e)continue;const c={disabled:!!e.disabled};
+      if(e.type==='checkbox')c.checked=!!e.checked;else c.value=String(e.value??'');
+      if(e.tagName==='SELECT')c.options=[...e.options].map(o=>[o.value,o.textContent]);
+      controls[id]=c;}
+    for(const id of BUTTON_IDS){const e=$(id);controls[id]={disabled:!!e.disabled,label:e.textContent};}
+    const texts={},hidden={};for(const id of TEXT_IDS)texts[id]=$(id)?.textContent||'';for(const id of HIDE_IDS)hidden[id]=!!$(id)?.hidden;
+    const seatButton=shadow.querySelector('#seatPicker button'),slotButton=shadow.querySelector('[data-slot]');
+    return {version:VERSION,retired,mode:uiMode,busy:busy||pending,atCheckout:atCheckout(),tone:$('board').dataset.tone||'idle',
+      statusError:$('status').classList.contains('error'),explanation:lastExplanation,controls,texts,hidden,
+      pressed:{count:cfg.count,slot:cfg.timeSlot||''},seatsDisabled:!!seatButton?.disabled,slotsDisabled:!!slotButton?.disabled,
+      slots:A.TIME_SLOTS.map(s=>[s.id,s.label]),checklist:[...$('checklist').children].map(li=>({state:li.className,label:li.textContent})),
+      armOpen:!!$('armBox').open,sound:!!cfg.sound};
+  }
+  function pushState(force){
+    if(!spPort)return;if(force)spLast='';
+    if(spStateTimer)return;
+    spStateTimer=setTimeout(()=>{spStateTimer=null;if(!spPort)return;
+      let state;try{state=viewState();}catch{return;}
+      const text=JSON.stringify(state);if(text===spLast)return;spLast=text;
+      try{spPort.postMessage({type:'state',v:1,state});}catch{spPort=null;applyView();}
+    },40);
+  }
+  function setMode(mode){if(mode!=='side'&&mode!=='floating')return;uiMode=mode;if(mode==='floating')collapsed(false);applyView();pushState(true);}
+  function onPanelMessage(port,m){
+    if(retired||port!==spPort||!m||typeof m!=='object')return;
+    if(m.type==='hello'){pushState(true);return;}
+    if(m.type==='mode'){setMode(m.value);return;}
+    if(m.type!=='act'||typeof m.id!=='string')return;
+    const {op,id}=m;
+    // A button's own handler, exactly as a click on it (handlers never read the event); disabled buttons do nothing.
+    const press=e=>{if(!e||e.disabled)return;if(typeof e.onclick==='function')e.onclick();else e.click();};
+    if(op==='click'){if(BUTTON_IDS.includes(id))press($(id));return;}
+    if(op==='press'){
+      const b=id==='count'?shadow.querySelector(`#seatPicker button[data-n="${Math.trunc(Number(m.value))}"]`):id==='slot'?[...shadow.querySelectorAll('[data-slot]')].find(x=>x.dataset.slot===String(m.value)):null;
+      press(b);return;}
+    if(op==='arm'){const box=$('armBox'),open=m.value===true;if(box.open!==open){box.open=open;box.dispatchEvent(new Event('toggle'));}return;}
+    if(op!=='set'||!CONTROL_IDS.includes(id))return;
+    const e=$(id);if(!e||e.disabled)return;
+    if(e.type==='checkbox'){if(typeof m.value!=='boolean')return;e.checked=m.value;e.dispatchEvent(new Event('change'));return;}
+    if(typeof m.value!=='string'&&typeof m.value!=='number')return;
+    const value=String(m.value).slice(0,120);
+    if(e.tagName==='SELECT'&&![...e.options].some(o=>o.value===value))return;
+    e.value=value;e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'));
+  }
+  try{
+    chrome.runtime.onConnect?.addListener(port=>{
+      if(port?.name!=='rar-sp-view')return;
+      let ok=false;try{ok=port.sender?.id===chrome.runtime.id&&!port.sender.tab&&String(port.sender.url||'').startsWith(chrome.runtime.getURL('sidepanel.html'));}catch{}
+      if(!ok||retired){try{port.disconnect();}catch{}return;}
+      if(spPort&&spPort!==port){try{spPort.disconnect();}catch{}} // the newer panel wins: never two controllers
+      spPort=port;spExpected=false;clearTimeout(spWait);applyView();
+      port.onMessage.addListener(m=>onPanelMessage(port,m));
+      port.onDisconnect.addListener(()=>{if(spPort===port){spPort=null;applyView();}});
+      pushState(true);
+    });
+    chrome.storage.onChanged?.addListener((changes,area)=>{if(area==='local'&&changes[UI_KEY])setMode(changes[UI_KEY].newValue?.mode==='floating'?'floating':'side');});
+  }catch{}
+  // Every visible change of the classic panel (texts, values, disabled/hidden) reaches the side panel, coalesced.
+  try{new MutationObserver(()=>pushState(false)).observe(shadow,{subtree:true,childList:true,characterData:true,attributes:true});}catch{}
+  // A panel that the worker reported open but that does not reconnect within 4 s (closed meanwhile): classic panel back.
+  if(spExpected)spWait=setTimeout(()=>{if(!spPort){spExpected=false;applyView();}},4000);
+  applyView();
   /* Bounded refresh: while one is pending, further page changes only mark the panel dirty. The site's live counters
      change the page several times a second, and a timer that restarted on every change could postpone the refresh
      for as long as they kept changing (new trains or classes would not appear). At most one scan per 250 ms. */

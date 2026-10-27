@@ -9,6 +9,42 @@ let queue = Promise.resolve();
 const COMMANDS=['run-now','stop-run','toggle-panel'];
 const timingTypes=['timing_save','timing_prepare','timing_dispatch','timing_claim','timing_cancel','timing_export'];
 const timingKey=id=>`railTimingTab:${id}`;
+/* v1.0 native side panel (Chrome / Edge; Firefox has no chrome.sidePanel and keeps the in-page panel).
+   The panel is disabled globally and enabled per railway tab; a connected panel registers itself on port "rar-sp" so
+   the page can show only its status chip (also right after a reload, before the panel reconnects). */
+const SP_PATH='sidepanel.html',RAILWAY_TABS=['https://eticket.railway.gov.bd/*','https://train.shohoz.com/*'];
+const spKey=id=>`railSidePanel:${id}`;
+const spOpen=new Map(); // tabId -> number of connected panel ports (memory; mirrored in session storage)
+async function enablePanel(tabId,url){
+  if(!api.sidePanel?.setOptions||!Number.isInteger(tabId))return;
+  try{await api.sidePanel.setOptions(allowed(url||'')?{tabId,path:SP_PATH,enabled:true}:{tabId,enabled:false});}catch{}
+}
+function setupSidePanel(){
+  if(!api.sidePanel)return;
+  try{api.sidePanel.setOptions?.({enabled:false})?.catch?.(()=>{});}catch{}
+  try{api.sidePanel.setPanelBehavior?.({openPanelOnActionClick:true})?.catch?.(()=>{});}catch{}
+  try{api.tabs.query({url:RAILWAY_TABS}).then(tabs=>tabs.forEach(t=>enablePanel(t.id,t.url))).catch(()=>{});}catch{}
+}
+setupSidePanel();
+api.runtime.onInstalled?.addListener(setupSidePanel);
+api.runtime.onStartup?.addListener(setupSidePanel);
+api.tabs.onUpdated?.addListener((tabId,info,tab)=>{if(info.url!==undefined||info.status==='loading')enablePanel(tabId,info.url||tab?.url);});
+const panelSender=sender=>{try{return sender?.id===api.runtime.id&&!sender.tab&&String(sender.url||'').startsWith(api.runtime.getURL(SP_PATH));}catch{return false;}};
+api.runtime.onConnect?.addListener(port=>{
+  if(port.name!=='rar-sp')return;
+  if(!panelSender(port.sender)){try{port.disconnect();}catch{}return;}
+  let bound=null;
+  port.onMessage.addListener(m=>{
+    if(bound!==null||m?.type!=='bind'||!Number.isInteger(m.tabId)||m.tabId<0)return;
+    bound=m.tabId;spOpen.set(bound,(spOpen.get(bound)||0)+1);
+    api.storage.session.set({[spKey(bound)]:{open:true,at:Date.now()}}).catch(()=>{});
+  });
+  port.onDisconnect.addListener(()=>{
+    if(bound===null)return;const n=(spOpen.get(bound)||1)-1;
+    if(n>0){spOpen.set(bound,n);return;}
+    spOpen.delete(bound);api.storage.session.remove(spKey(bound)).catch(()=>{});
+  });
+});
 const statusKey=id=>`railRunStatus:${id}`;
 function safeExpected(value){
   if(!value||!Array.isArray(value.seats)||value.seats.length<1||value.seats.length>4)return null;
@@ -107,6 +143,14 @@ function searchIdentity(value){
   } catch{return null;}
 }
 api.runtime.onMessage.addListener((message, sender, reply) => {
+  // v1.0: the page asks at start-up whether a side panel is open for its tab (then it shows only the status chip).
+  if (message?.type === 'sp_status' && allowed(sender.url) && sender.tab?.id !== undefined) {
+    const tabId=sender.tab.id;enablePanel(tabId,sender.url);
+    if (!api.sidePanel) { reply({ok:true,open:false}); return; }
+    if (spOpen.has(tabId)) { reply({ok:true,open:true}); return; }
+    api.storage.session.get(spKey(tabId)).then(r=>reply({ok:true,open:!!r[spKey(tabId)]?.open})).catch(()=>reply({ok:true,open:false}));
+    return true;
+  }
   // The panel shows the keys Chrome really assigned: a suggested key that clashes with a browser shortcut is left empty.
   if (message?.type === 'commands_get' && allowed(sender.url) && sender.tab?.id !== undefined) {
     if (!api.commands?.getAll) { reply({ok:false}); return; }
@@ -169,6 +213,12 @@ api.action?.onClicked.addListener(tab => {
 api.commands?.onCommand.addListener((command, tab) => {
   if (!COMMANDS.includes(command)) return;
   const forward = id => api.tabs.sendMessage(id,{type:'command',command}).catch(()=>{});
+  /* toggle-panel opens the native side panel (a keyboard shortcut is a user gesture, so open() is allowed; Chrome 116+)
+     and closes it where close() exists (141+). No await before open(): the gesture must still be current. */
+  if (command === 'toggle-panel' && api.sidePanel?.open && tab?.id !== undefined && allowed(tab.url || '')) {
+    if (spOpen.has(tab.id) && api.sidePanel.close) { api.sidePanel.close({tabId:tab.id}).catch(()=>forward(tab.id)); return; }
+    api.sidePanel.open({tabId:tab.id}).catch(()=>forward(tab.id)); return;
+  }
   if (tab?.id !== undefined) { forward(tab.id); return; }
   api.tabs.query({active:true,lastFocusedWindow:true}).then(([t]) => { if (t?.id !== undefined) forward(t.id); }).catch(()=>{});
 });
@@ -178,6 +228,7 @@ api.tabs.onRemoved.addListener(tabId => {
     if (lock?.tabId === tabId) await api.storage.session.remove('railRunLock');
     await api.storage.session.remove(timingKey(tabId));
     await api.storage.session.remove(statusKey(tabId));
+    spOpen.delete(tabId);await api.storage.session.remove(spKey(tabId));
   });
 });
 

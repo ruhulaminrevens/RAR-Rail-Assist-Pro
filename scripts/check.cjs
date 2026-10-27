@@ -2,7 +2,13 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const root=path.resolve(__dirname,'..'),files=JSON.parse(fs.readFileSync(path.join(root,'release-files.json'),'utf8'));
 for(const file of files){assert.ok(!path.isAbsolute(file)&&!file.split('/').includes('..'));assert.ok(fs.lstatSync(path.join(root,file)).isFile(),file);if(/\.(js|cjs)$/.test(file))new vm.Script(fs.readFileSync(path.join(root,file),'utf8'),{filename:file});}
 const manifest=JSON.parse(fs.readFileSync(path.join(root,'extension/manifest.json'),'utf8'));
-assert.equal(manifest.version,require('../package.json').version);assert.deepEqual(manifest.permissions,['storage']);
+// v1.0: Chromium needs a numeric version; the display version (version_name) equals package.json (e.g. 1.0.0-beta.1).
+assert.match(manifest.version,/^\d+(\.\d+){1,3}$/,'manifest.version must be numeric');
+const displayVersion=manifest.version_name||manifest.version;assert.equal(displayVersion,require('../package.json').version);
+if(manifest.version_name)assert.match(manifest.version_name,/^\d+\.\d+\.\d+(-[a-z]+\.\d+)?$/,'version_name');
+assert.deepEqual(manifest.permissions,['storage','sidePanel']);
+assert.deepEqual(manifest.host_permissions,['https://eticket.railway.gov.bd/*','https://train.shohoz.com/*']);
+assert.equal(manifest.side_panel?.default_path,'sidepanel.html');assert.ok(files.includes('extension/sidepanel.html'),'side panel page is packaged');
 assert.deepEqual(manifest.content_scripts.flatMap(c=>c.matches),['https://eticket.railway.gov.bd/*','https://train.shohoz.com/*']);
 assert.equal(manifest.externally_connectable,undefined);assert.equal(manifest.web_accessible_resources,undefined);
 for(const script of [...manifest.content_scripts.flatMap(c=>c.js),manifest.background.service_worker])assert.ok(files.includes('extension/'+script),script);
@@ -23,6 +29,6 @@ for(const file of files.filter(f=>/\.(md|html)$/.test(f))){
     const target=path.posix.normalize(path.posix.join(path.posix.dirname(file),ref));links++;
     assert.ok(packaged.has(target),`${file} links to ${raw}, which is not in the release package`);}
 }
-const fallback=fs.readFileSync(path.join(root,'extension/assistant.js'),'utf8').match(/getManifest\?\.\(\)\.version;\}catch\{return null;\}\}\)\(\)\|\|'([^']+)'/);
-assert.ok(fallback&&fallback[1]===manifest.version,'assistant.js fallback version must equal manifest version');
+const fallback=fs.readFileSync(path.join(root,'extension/assistant.js'),'utf8').match(/return m\?\.version_name\|\|m\?\.version;\}catch\{return null;\}\}\)\(\)\|\|'([^']+)'/);
+assert.ok(fallback&&fallback[1]===displayVersion,'assistant.js fallback version must equal the display version');
 console.log(`Checked ${files.length} release files: JavaScript syntax, manifest, resources, ${links} relative document links and archive allowlist.`);

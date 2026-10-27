@@ -27,10 +27,15 @@ test('checkout: the OTP step is recognised; a comma-separated seat list after OT
 });
 test('Firefox package: same code, event-page background, fixed add-on id, no shortcuts',()=>{
  const root=path.join(__dirname,'..');execFileSync('python3',[path.join(root,'scripts','package_firefox.py')],{cwd:root});
- const v=JSON.parse(fs.readFileSync(path.join(root,'extension','manifest.json'),'utf8')).version;
- const zip=path.join(root,'dist',`RAR-Rail-Assist-Pro-v${v}-firefox.zip`);assert.ok(fs.existsSync(zip));
+ const src=JSON.parse(fs.readFileSync(path.join(root,'extension','manifest.json'),'utf8')),v=src.version;
+ const zip=path.join(root,'dist',`RAR-Rail-Assist-Pro-v${src.version_name||v}-firefox.zip`);assert.ok(fs.existsSync(zip));
  const m=JSON.parse(execFileSync('python3',['-c',`import zipfile,sys;print(zipfile.ZipFile(sys.argv[1]).read('manifest.json').decode())`,zip]).toString());
  assert.deepEqual(m.background,{scripts:['background.js']});assert.equal(m.commands,undefined);
  assert.equal(m.browser_specific_settings.gecko.id,'rar-rail-assist-pro@nabiad.com');assert.equal(m.version,v);
  assert.deepEqual(m.permissions,['storage']);
+ // v1.0: no native side panel in Firefox (desktop or Android): the in-page panel stays; numeric version only.
+ assert.equal(m.side_panel,undefined);assert.equal(m.version_name,undefined);assert.match(m.version,/^\d+(\.\d+)+$/);
+ assert.deepEqual(m.host_permissions,src.host_permissions);
+ const names=execFileSync('python3',['-c',`import zipfile,sys;print('\\n'.join(zipfile.ZipFile(sys.argv[1]).namelist()))`,zip]).toString().split('\n');
+ assert.ok(!names.some(n=>n.startsWith('sidepanel.')),names.join(','));assert.ok(names.includes('assistant.js'));
 });

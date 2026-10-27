@@ -28,7 +28,7 @@ INSTALL_NOTE = """RAR Rail Assist Pro {version} - Install / ইনস্টল
 3. Developer mode চালু করুন। আগে থেকে Pro থাকলে: নতুন file আগের Pro folder-এ replace → ↻ Reload → tab Refresh (Remove নয়)।
    প্রথমবার Pro: Original RAR Rail Assist বন্ধ করুন (দুটি একসাথে চালু থাকলে একই tab-এ দুটি panel হবে); settings নিজে থেকে আসে না।
 4. "Load unpacked" চাপুন এবং এই folder-টি বেছে নিন (যেখানে manifest.json আছে)।
-5. Railway tab Refresh করুন; panel-এ "Pro · Smart family booking · {version}" দেখুন।
+5. Railway tab Refresh করুন; toolbar-এর RAR icon চাপলে Side Panel খুলবে, সেখানে "{version}" দেখুন।
 
 OTP, passenger information ও payment সবসময় আপনি নিজে সাইটে করবেন।
 Full guide: https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro#readme
@@ -40,7 +40,8 @@ click "Load unpacked" and select the extracted folder that contains manifest.jso
 
 def main():
     manifest = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
-    version = manifest["version"]
+    numeric = manifest["version"]                      # Chromium needs a numeric version (e.g. 0.99.1)
+    version = manifest.get("version_name", numeric)    # display version used for file names (e.g. 1.0.0-beta.1)
     package_version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
     if version != package_version:
         raise SystemExit(f"manifest version {version} != package.json version {package_version}")
@@ -52,6 +53,8 @@ def main():
         needed.update(script.get("css", []))
     needed.update(manifest.get("icons", {}).values())
     needed.update(manifest.get("action", {}).get("default_icon", {}).values())
+    if manifest.get("side_panel", {}).get("default_path"):
+        needed.update({manifest["side_panel"]["default_path"], "sidepanel.js", "sidepanel.css"})
     files = sorted(p for p in EXT.rglob("*") if p.is_file())
     if any(p.is_symlink() for p in EXT.rglob("*")):
         raise SystemExit("Symlinks are not allowed in extension/")
@@ -84,7 +87,8 @@ def main():
         names = set(archive.namelist())
         if not needed <= names:
             raise SystemExit(f"ZIP is missing: {sorted(needed - names)}")
-        if json.loads(archive.read("manifest.json"))["version"] != version:
+        packed = json.loads(archive.read("manifest.json"))
+        if packed["version"] != numeric or packed.get("version_name", numeric) != version:
             raise SystemExit("Packaged manifest version mismatch")
 
     stable.write_bytes(versioned.read_bytes())
