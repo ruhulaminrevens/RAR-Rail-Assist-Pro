@@ -317,7 +317,72 @@
   function isProtectedAction(text) {
     return /\b(pay|payment|confirm|purchase now|login|log in|sign in|agree|accept|otp|captcha|verify|refund|cancel ticket)\b|পেমেন্ট|পরিশোধ|শর্ত|ওটিপি|ক্যাপচা/i.test(norm(text));
   }
-  const api = {norm,quantity,seatRange,chooseSeatRange,chooseSeats,adjacentPairs,familyPairValid,familyGroupValid,dhakaTime,serverOffset,gate,isProtectedAction};
+  /* v1.0 seat policy: one choice instead of the v0.9.x strictRows + flexSeats toggles (which could contradict each other).
+     The ranking above is unchanged; a policy only sets the two flags the engine and chooseSeatRange already understand. */
+  const SEAT_POLICIES = ['strict', 'normal', 'flexible'];
+  const POLICY_LABELS = {strict: 'কড়া', normal: 'স্বাভাবিক', flexible: 'নমনীয়'};
+  const seatPolicy = value => SEAT_POLICIES.includes(value) ? value : null;
+  function policyFlags(policy) {
+    const p = seatPolicy(policy) || 'normal';
+    return {seatPolicy: p, strictRows: p === 'strict', flexSeats: p === 'flexible'};
+  }
+  /* Saved v0.9.x preferences → policy. Both legacy options on contradict each other: the user must choose (review). */
+  function migratePolicy(stored) {
+    const s = stored || {};
+    if (seatPolicy(s.seatPolicy)) return {seatPolicy: s.seatPolicy, policyReview: false};
+    if (s.policyReview === true) return {seatPolicy: null, policyReview: true};
+    const strict = s.strictRows === true, flex = s.flexSeats === true;
+    if (strict && flex) return {seatPolicy: null, policyReview: true};
+    return {seatPolicy: strict ? 'strict' : flex ? 'flexible' : 'normal', policyReview: false};
+  }
+  /* Auto Retry is always bounded (v1.0): 10–120 minutes, default 60. The v0.9.x "until Stop" (0) becomes the default. */
+  const RETRY_LIMITS = [10, 30, 60, 90, 120], RETRY_DEFAULT_MIN = 60;
+  const retryLimitMinutes = value => RETRY_LIMITS.includes(Number(value)) ? Number(value) : RETRY_DEFAULT_MIN;
+  /* Adaptive delay between attempts: only ever slower than the user's interval, at most 15 s (or the interval itself if
+     that is larger), in 0.5 s steps. A slow attempt grows it by half; a normal one removes half of the extra delay, so it
+     returns to the chosen interval as the site recovers. */
+  const RETRY_MAX_DELAY = 15000;
+  function retryDelay(every, previous, slow) {
+    const base = Math.max(2000, Math.min(10000, Math.round(Number(every) || 3000)));
+    const cap = Math.max(base, RETRY_MAX_DELAY);
+    const prev = Number.isFinite(Number(previous)) && Number(previous) >= base ? Math.min(cap, Number(previous)) : base;
+    const next = slow ? Math.max(prev + 500, Math.ceil(prev * 1.5 / 500) * 500)
+      : base + Math.floor((prev - base) / 2 / 500) * 500;
+    return Math.max(base, Math.min(cap, next));
+  }
+  /* An attempt counts as slow (the site is struggling) when its page took > 6 s to load, the train list / class box
+     took > 4 s (or the attempt spent > 4 s before reaching it), or the site was busy with a seat request. */
+  function attemptSlow(x) {
+    const v = x || {};
+    if (v.code === 'site_busy') return true;
+    if (Number(v.bootMs) > 6000) return true;
+    const t = Number.isFinite(Number(v.trainMs)) && v.trainMs !== null ? Number(v.trainMs) : Number(v.totalMs);
+    return Number.isFinite(t) && t > 4000;
+  }
+  /* Plain-language reasons for a chosen group (result of engine.run or chooseSeatRange + coach). One fact per line. */
+  function explainSeats(result, policy) {
+    if (!result || !Array.isArray(result.seats) || !result.seats.length) return [];
+    const ids = result.seats.map(s => typeof s === 'string' ? s : s.id);
+    const n = ids.length, lines = [];
+    lines.push(`বগি ${result.coach || '—'} · সিট ${ids.join(', ')}`);
+    if (n === 1) {
+      lines.push(['জোড়া-পাশের সিট (২-সিটের block থেকে)', '৩-সিটের block-এর ধারের সিট (২-সিটের block-এ খালি ছিল না)',
+        'অন্য ভালো সিট খালি ছিল না, তাই এই সিট'][result.tier] || 'একটি সিট');
+    } else {
+      const pair = Array.isArray(result.pair) ? result.pair : [];
+      if (pair.length) lines.push(`পাশাপাশি জোড়া: ${pair.join(' + ')}`);
+      if (result.spread) lines.push('পাশাপাশি জোড়া ছিল না; নমনীয় নীতিতে একই বগির আলাদা সিট।');
+      else if (result.relaxed) lines.push('কাছাকাছি সারিতে পুরো group ছিল না, তাই জোড়ার বাকি সিট একই বগির অন্য সারিতে।');
+      else lines.push(result.tier === 0 ? 'বগির নিজের block অনুযায়ী, একই বা পাশের সারিতে।' : 'একই বা পাশের সারিতে।');
+    }
+    const requested = Number(result.requestedCount) || n;
+    if (requested > n) lines.push(`চাওয়া ${requested}টি, পাওয়া ${n}টি (আপনার অনুমোদিত কম সংখ্যা)।`);
+    const p = seatPolicy(policy);
+    if (p) lines.push(`সিটের নীতি: ${POLICY_LABELS[p]}${n === 1 && p === 'strict' ? ' (১ সিটে স্বাভাবিকের মতো)' : ''}`);
+    return lines;
+  }
+  const api = {norm,quantity,seatRange,chooseSeatRange,chooseSeats,adjacentPairs,familyPairValid,familyGroupValid,dhakaTime,serverOffset,gate,isProtectedAction,
+    SEAT_POLICIES,POLICY_LABELS,seatPolicy,policyFlags,migratePolicy,RETRY_LIMITS,RETRY_DEFAULT_MIN,RETRY_MAX_DELAY,retryLimitMinutes,retryDelay,attemptSlow,explainSeats};
   root.RRCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -30,8 +30,8 @@ test('solo honors blockers, existing selection and a conflict after its one clic
 });
 test('solo UI, minimum, persisted choice and transitions preserve family rules',async()=>{
  const h=await harness({maps:{GA:Array(25).fill('available')}});h.choose();assert.deepEqual([...h.$('count').options].map(o=>o.value),['1','2','3','4']);
- h.$('count').value='1';h.$('count').onchange();assert.equal(h.$('minCount').value,'1');assert.equal(h.$('minCount').options.length,1);assert.equal(h.$('strictRows').disabled,true);assert.equal(h.storage[KEY].mode,'solo');
- h.$('count').value='4';h.$('count').onchange();assert.equal(h.$('minCount').value,'4');assert.deepEqual([...h.$('minCount').options].map(o=>o.value),['2','3','4']);assert.equal(h.$('strictRows').disabled,false);
+ h.$('count').value='1';h.$('count').onchange();assert.equal(h.$('minCount').value,'1');assert.equal(h.$('minCount').options.length,1);assert.equal(h.$('strictRows'),null);assert.match(h.$('policyNote').textContent,/জোড়া-পাশের/);assert.equal(h.storage[KEY].mode,'solo');
+ h.$('count').value='4';h.$('count').onchange();assert.equal(h.$('minCount').value,'4');assert.deepEqual([...h.$('minCount').options].map(o=>o.value),['2','3','4']);assert.equal(h.$('seatPolicy').disabled,false);
  h.$('count').value='1';h.$('count').onchange();await h.$('run').onclick();await h.settle();assert.deepEqual(h.calls,['seat:GA-9','continue'],h.$('status').textContent);assert.doesNotMatch(h.$('status').textContent,/পাশাপাশি জোড়া/);
  const restored=await harness({storage:{[KEY]:h.storage[KEY]}});assert.equal(restored.$('count').value,'1');assert.equal(restored.$('minCount').value,'1');
 });

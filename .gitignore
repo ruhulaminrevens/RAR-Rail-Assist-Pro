@@ -10,3 +10,7 @@ diagnostics/
 *cookies*
 *credential*
 build/
+
+# browser QA output (qa/run.sh)
+qa/out-*/
+qa/mock-*.log

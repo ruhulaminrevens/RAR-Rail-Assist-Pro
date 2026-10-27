@@ -10,7 +10,9 @@ The code is identical to the Chrome / Edge package. Only manifest.json differs:
   - browser_specific_settings: a fixed add-on ID (required for signing and for updates of the same add-on),
     minimum Firefox 128 (host permissions granted at install, Android permission UI), and the data-collection
     declaration Mozilla requires from new extensions: none (nothing personal is collected or sent);
-  - commands: removed (keyboard shortcuts do not exist on Android; on desktop Firefox the panel buttons remain).
+  - commands: removed (keyboard shortcuts do not exist on Android; on desktop Firefox the panel buttons remain);
+  - v1.0: the native side panel is Chrome / Edge only: `side_panel`, the `sidePanel` permission and the side panel page
+    files are left out, and `version_name` (Chromium-only display version) is removed. Firefox keeps the in-page panel.
 Standard library only; no network or account access. Reproducible: fixed timestamps, sorted entries.
 """
 import hashlib
@@ -32,6 +34,11 @@ def firefox_manifest(manifest):
     m = json.loads(json.dumps(manifest))
     m["background"] = {"scripts": [manifest["background"]["service_worker"]]}
     m.pop("commands", None)
+    m.pop("side_panel", None)
+    m.pop("version_name", None)
+    m["permissions"] = [p for p in m.get("permissions", []) if p != "sidePanel"]
+    if "action" in m:
+        m["action"]["default_title"] = "Show or hide RAR Rail Assist Pro"
     m["browser_specific_settings"] = {
         "gecko": {"id": GECKO_ID, "strict_min_version": MIN_FIREFOX,
                   "data_collection_permissions": {"required": ["none"]}},
@@ -42,13 +49,14 @@ def firefox_manifest(manifest):
 
 def main():
     manifest = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
-    version = manifest["version"]
+    version = manifest["version"]                      # numeric, what Firefox / AMO sees (e.g. 0.99.1)
+    display = manifest.get("version_name", version)    # file name (e.g. 1.0.0-beta.1)
     package_version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
-    if version != package_version:
-        raise SystemExit(f"manifest version {version} != package.json version {package_version}")
+    if display != package_version:
+        raise SystemExit(f"manifest version {display} != package.json version {package_version}")
     if any(p.is_symlink() for p in EXT.rglob("*")):
         raise SystemExit("Symlinks are not allowed in extension/")
-    files = sorted(p for p in EXT.rglob("*") if p.is_file() and p.name != "manifest.json")
+    files = sorted(p for p in EXT.rglob("*") if p.is_file() and p.name != "manifest.json" and not p.name.startswith("sidepanel."))
     fx = firefox_manifest(manifest)
     needed = {"manifest.json", *fx["background"]["scripts"]}
     for script in fx.get("content_scripts", []):
@@ -61,7 +69,7 @@ def main():
     epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "1735689600"))
     stamp = time.gmtime(max(epoch, 315532800))[:6]
     DIST.mkdir(exist_ok=True)
-    out = DIST / f"{NAME}-v{version}-firefox.zip"
+    out = DIST / f"{NAME}-v{display}-firefox.zip"
 
     def add(archive, name, data):
         info = zipfile.ZipInfo(name, date_time=stamp)
@@ -78,7 +86,8 @@ def main():
         if archive.testzip() is not None:
             raise SystemExit("ZIP integrity check failed")
         packed = json.loads(archive.read("manifest.json"))
-        if packed["version"] != version or "service_worker" in packed["background"]:
+        if (packed["version"] != version or "service_worker" in packed["background"] or "side_panel" in packed
+                or "version_name" in packed or "sidePanel" in packed.get("permissions", [])):
             raise SystemExit("Packaged Firefox manifest is wrong")
 
     digest = hashlib.sha256(out.read_bytes()).hexdigest()
@@ -86,7 +95,7 @@ def main():
     lines = [l for l in (sums_path.read_text(encoding="utf-8").splitlines() if sums_path.exists() else [])
              if not l.endswith(out.name)]
     sums_path.write_text("\n".join(lines + [f"{digest}  {out.name}"]) + "\n", encoding="utf-8")
-    print(json.dumps({"version": version, "zip": out.name, "gecko_id": GECKO_ID, "bytes": out.stat().st_size,
+    print(json.dumps({"version": version, "display": display, "zip": out.name, "gecko_id": GECKO_ID, "bytes": out.stat().st_size,
                       "sha256": digest}))
 
 

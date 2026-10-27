@@ -1,5 +1,18 @@
 # Known issues
 
+## v1.0.0-beta.1 (pre-release): to validate before v1.0 final
+
+- **Edge:** the side panel uses `chrome.sidePanel`, which Edge implements, but no Edge was available here. If the
+  toolbar icon does nothing on Edge, use Floating mode or v0.9.4 and report it.
+- **Real side-panel container:** QA opened the panel page in its own window. Opening and closing it from the toolbar or
+  `Alt+Shift+H`, and the browser's own width/side settings, need the owner's check. `close()` exists only from Chrome 141;
+  older Chrome closes it with the panel's own ✕.
+- **Narrower page:** with the panel open, the railway page is narrower. Seat choice is scale-invariant (tested), but how the
+  live site lays out its train cards at that width is not yet observed.
+- **Sound:** with the side panel in charge, the tone plays in the panel (after a click there). A run started only by
+  shortcut may be silent until the panel was clicked once.
+- **Firefox:** no side panel (desktop or Android); the classic panel keeps every v1.0 rule (policy, limits).
+
 Sources: the independent audit of v0.5.2 (13 October 2026, report V2; summary and full PDF in [audit/](audit/README.md)),
 and the live-site runs of v0.6.0, v0.6.1 and v0.7.0 (13 October 2026). None of these ever caused a wrong seat click or
 touched payment.

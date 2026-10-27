@@ -1,0 +1,19 @@
+# RAR Rail Assist Pro — editor AI rules (mirror of CLAUDE.md; keep both in sync)
+
+Specs: docs/01_PRD.md, 02_AppFlow.md, 03_UI_Spec.md, 04_TRD.md, 05_Schema.md, 06_Plan.md, SECURITY.md. Follow them.
+
+Hard rules:
+- Never add CAPTCHA/Turnstile/queue/OTP/login bypass, hidden APIs, site config values, password entry, or automatic
+  OTP/passenger/payment steps.
+- No parallel seat clicks, multiple booking tabs, 0 ms loops. Auto Retry: limit 10–120 min in every mode; adaptive delay
+  only ≥ the chosen interval and ≤ 15 s.
+- Never retry a seat action whose outcome is unknown.
+- Engine + adapter stay in the content script; sidepanel.js is view-only and talks to the page through the
+  allow-listed `rar-sp-view` port (see 05_Schema.md).
+- Only one active UI per tab (side panel or classic panel). Status chip only when the side panel is in charge.
+- Do not change seat-ranking code without layout tests (tests/v091-layouts, v092-flex).
+- Plain MV3 JavaScript, no build step, no runtime dependencies; feature-detect browser APIs; Firefox build strips
+  side panel keys.
+- Version triple must match (manifest.version_name / package.json / assistant.js fallback); manifest.version numeric.
+- Run `npm test` and `npm run check` before marking work done; update docs/06_Plan.md only after verification passes.
+- UI text Bangla-first; use tokens from 03_UI_Spec.md; textContent only (no innerHTML from messages).

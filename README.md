@@ -3,11 +3,14 @@
 [![CI](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/actions/workflows/ci.yml/badge.svg)](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/ruhulaminrevens/RAR-Rail-Assist-Pro?label=release)](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/latest)
 ![Manifest V3](https://img.shields.io/badge/Chrome%20%2F%20Edge-Manifest%20V3-0d5c43)
-![Permission](https://img.shields.io/badge/permission-storage%20only-0d5c43)
+![Permissions](https://img.shields.io/badge/permissions-storage%20%2B%20sidePanel-0d5c43)
+![Beta](https://img.shields.io/badge/next-v1.0.0--beta.1%20Side%20Panel-b77900)
 
 বাংলাদেশ রেলওয়ের অফিসিয়াল টিকিট ওয়েবসাইটে পরিবারের জন্য **একই বগিতে পাশাপাশি সিট** খুঁজে নির্বাচন করতে সাহায্যকারী একটি personal browser extension (Chrome / Microsoft Edge)।
 
-ট্রেন, class, বগি আর seat map এটা নিজে পড়ে নেয়। একই বগিতে সবচেয়ে বেশি পাশাপাশি আর কাছাকাছি ২/৩/৪টি সিট বাছে। সিটগুলো একটা একটা করে, সাইটের নিজের button চেপে select করে, তারপর **Continue Purchase** পর্যন্ত নিয়ে যায়। সিট না পেলে চাইলে fresh Search করে বারবার চেষ্টা করে (Auto Retry), যতক্ষণ না পাওয়া যায় বা আপনি Stop চাপেন। OTP, যাত্রীর তথ্য আর payment সবসময় আপনি নিজে করবেন।
+**v1.0.0-beta.1 থেকে** Chrome / Edge-এ এর controls browser-এর নিজের **Side Panel**-এ বসে; পাতায় থাকে শুধু ছোট একটা status chip। (Firefox-এ আগের মতো পাতার ভেতরের panel।)
+
+ট্রেন, class, বগি আর seat map এটা নিজে পড়ে নেয়। একই বগিতে সবচেয়ে বেশি পাশাপাশি আর কাছাকাছি ২/৩/৪টি সিট বাছে। সিটগুলো একটা একটা করে, সাইটের নিজের button চেপে select করে, তারপর **Continue Purchase** পর্যন্ত নিয়ে যায়। সিট না পেলে চাইলে fresh Search করে বারবার চেষ্টা করে (Auto Retry), যতক্ষণ না পাওয়া যায়, আপনি Stop চাপেন, বা আপনার বাছা সর্বোচ্চ সময় (১০–১২০ মিনিট) শেষ হয়। OTP, যাত্রীর তথ্য আর payment সবসময় আপনি নিজে করবেন।
 
 > **Disclaimer:** এই project বাংলাদেশ রেলওয়ে বা Shohoz-এর অফিসিয়াল কিছু নয়, তাদের সঙ্গে কোনো সম্পর্কও নেই। Extension শুধু সাইটে যে control দেখা যায় সেগুলোই ব্যবহার করে। সিট বা ticket পাওয়ার কোনো নিশ্চয়তা দেয় না।
 
@@ -17,8 +20,9 @@
 
 | কী | Link |
 |---|---|
-| **সর্বশেষ extension (সরাসরি download)** | [**RAR-Rail-Assist-Pro-extension.zip**](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/latest/download/RAR-Rail-Assist-Pro-extension.zip) |
-| নির্দিষ্টভাবে v0.9.4 | [RAR-Rail-Assist-Pro-v0.9.4-extension.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.9.4/RAR-Rail-Assist-Pro-v0.9.4-extension.zip) |
+| 🧪 **Beta: v1.0.0-beta.1 (Side Panel)** | [RAR-Rail-Assist-Pro-v1.0.0-beta.1-extension.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v1.0.0-beta.1/RAR-Rail-Assist-Pro-v1.0.0-beta.1-extension.zip) · Firefox: [RAR-Rail-Assist-Pro-v1.0.0-beta.1-firefox.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v1.0.0-beta.1/RAR-Rail-Assist-Pro-v1.0.0-beta.1-firefox.zip) · [notes](docs/release-notes/v1.0.0-beta.1.md). Beta: আসল সাইটে যাচাই বাকি; সমস্যা হলে v0.9.4-এ ফিরুন। |
+| **সর্বশেষ stable (সরাসরি download)** | [**RAR-Rail-Assist-Pro-extension.zip**](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/latest/download/RAR-Rail-Assist-Pro-extension.zip) |
+| নির্দিষ্টভাবে v0.9.4 (stable, beta-র rollback) | [RAR-Rail-Assist-Pro-v0.9.4-extension.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.9.4/RAR-Rail-Assist-Pro-v0.9.4-extension.zip) |
 | Android ফোন (Firefox) | [RAR-Rail-Assist-Pro-v0.9.4-firefox.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.9.4/RAR-Rail-Assist-Pro-v0.9.4-firefox.zip): Mozilla দিয়ে sign করিয়ে install; ধাপ [docs/FIREFOX_ANDROID.bn.md](docs/FIREFOX_ANDROID.bn.md) |
 | আগের version (rollback) | [v0.9.3](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.9.3) · [v0.9.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.9.2) · [v0.9.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.9.1) · [v0.9.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.9.0) · [v0.8.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.8.2) · [v0.8.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.8.1) · [v0.8.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.8.0) · [v0.7.3](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.3) · [v0.7.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.2) · [v0.7.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.1) · [v0.7.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.0) · [v0.6.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.1) · [v0.6.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.0) · [v0.5.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.5.2) |
 | সব release, release notes ও SHA-256 | [Releases page](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases) |
@@ -35,7 +39,7 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 3. Chrome-এ `chrome://extensions`, অথবা Edge-এ `edge://extensions` খুলুন।
 4. **Developer mode** চালু করুন। Original RAR Rail Assist থাকলে সেটা বন্ধ (toggle off) করুন; দুটো একসাথে চালু থাকলে একই tab-এ দুটো panel আসবে। Original-এর settings Pro-তে নিজে থেকে আসে না।
 5. **Load unpacked** চাপুন এবং extract করা folder-টা বেছে নিন, যেটার ভেতরে `manifest.json` আছে।
-6. Railway-র tab Refresh করুন। Panel-এ **Pro · Smart family booking · 0.9.4** আর extension তালিকায় সবুজ train icon দেখলে install ঠিক হয়েছে।
+6. Railway-র tab Refresh করুন। Beta-তে toolbar-এর সবুজ train icon চাপলে **Side Panel** খুলবে, তাতে **Pro · Smart family booking · 1.0.0-beta.1** দেখলে install ঠিক হয়েছে (stable 0.9.4-এ পাতার ভেতরে panel আসে)।
 
 **আগের version থেকে update:** নতুন ZIP-এর সব file আগের extension folder-এ বসিয়ে দিন (replace)। তারপর `chrome://extensions`-এ RAR Rail Assist-এর **↻ Reload** চাপুন, আর Railway tab Refresh করুন। এভাবে আপনার saved পছন্দগুলো থেকে যায়।
 
@@ -44,6 +48,13 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 > Chrome Web Store-এর বাইরের extension Chrome সরাসরি `.crx` হিসেবে install করতে দেয় না, তাই এখানে "Load unpacked" পদ্ধতি। Developer mode-এর সতর্কবার্তা দেখালে সেটা স্বাভাবিক, উপেক্ষা করতে পারেন।
 
 ## ✨ কী কী করে
+
+**v1.0.0-beta.1: Native Side Panel Edition (beta)**
+- **Side Panel:** Chrome / Edge-এর নিজের Side Panel-এ সব control (Dark default, Light/System theme; 360–480 px চওড়ায় সাজানো)। শুধু Railway tab-এ খোলে; toolbar icon বা Alt+Shift+H। পাতায় শুধু ছোট status chip, Run চললে তাতে Stop। Auto Retry-এর reload-এ panel নিভে যায় না, আগের অবস্থা দেখিয়ে আবার যুক্ত হয়। **Floating mode** দিলে পাতার ভেতরের পুরোনো panel। দুটো panel কখনো একসাথে চালু থাকে না।
+- **সিটের নীতি:** দুটো আলাদা option-এর (শুধু কাছের সারি / flexible) জায়গায় একটা পছন্দ: **কড়া · স্বাভাবিক (default) · নমনীয়**। সিট বাছাইয়ের নিয়ম আগের মতোই; আগে দুটো একসাথে চালু থাকলে একবার বেছে নিতে বলে।
+- **কেন এই সিট:** ফলাফলে বগি, সিট, জোড়া, সারির অবস্থা আর কোন নীতিতে নেওয়া হলো।
+- **Auto Retry সবসময় সীমিত:** 10/30/60/90/120 মিনিট (default 60), Auto (ছাড়ার সময়) mode-এও। সাইট ধীর হলে বিরতি নিজে বাড়ে (আপনার বাছা সময়ের কম কখনো নয়, সর্বোচ্চ ১৫ সেকেন্ড), ঠিক হলে আবার কমে। "Rate limit / too many attempts" দেখলেও থামে।
+- খোলা map-এ নজর (Live Watch)-এর পুরোনো code পুরো সরানো হয়েছে।
 
 **v0.9.4: ফোনে Auto Retry-এর fix** — address bar-এ search route না দেখালেও (ফোনের Firefox) fresh Search সাইটের সাধারণ route-এ হয়।
 
@@ -131,7 +142,7 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 1. অফিসিয়াল সাইটে নিজে login করুন (English interface)। Disclaimer-এর I AGREE নিজে চাপুন, অথবা panel-এ ঐচ্ছিক "I AGREE নিজে চাপুক" চালু রাখুন।
 2. From, To, তারিখ আর class দিয়ে সাধারণভাবে **Search Trains** দিন।
 3. Panel-এ ট্রেন বাছুন আর সিটের বোতাম (২/৩/৪) চাপুন। চাইলে **Backup পছন্দ**-এ আরও দুটো ট্রেন·class, আর **বগির অগ্রাধিকার**-এ পছন্দের বা বাদ দেওয়ার বগি লিখুন। Default হলো **সব Nটিই লাগবে**: পুরো সংখ্যা, সবগুলো একই বগিতে। সিট কখনো দুই বগিতে ভাগ হয় না। পুরো সংখ্যা না পেলে কম নিতে রাজি থাকলে "কম পাওয়া গেলে" থেকে বেছে নিন।
-4. **না পেলে fresh Search করে আবার খুঁজুন** চালু রাখুন, আর চেষ্টার মাঝের সময় ও সর্বোচ্চ সময় ঠিক করুন। চাইলে **সিট পাওয়ার সম্ভাবনা বাড়ান (flexible)** চালু করুন।
+4. **সিটের নীতি** বাছুন (কড়া / স্বাভাবিক / নমনীয়)। **না পেলে fresh Search করে আবার খুঁজুন** চালু রাখুন, আর চেষ্টার মাঝের সময় ও সর্বোচ্চ সময় (১০–১২০ মিনিট) ঠিক করুন।
 5. চাইলে আগে **সিট Preview** দেখুন। এতে কোনো click হয় না।
 6. **এখন Run করুন** দিন (বা Alt+Shift+R), অথবা release-এর জন্য **নির্দিষ্ট সময়ে চালান** খুলে checklist সবুজ হলে **Arm once** দিন। Arm সাইটের ঘড়ি মেপে সেই সময়ে চলে। Railway tab সামনে রাখুন (অন্য tab-এ গেলে Auto Retry বিরতিতে যায়)।
 7. Checkout-এ পৌঁছালে OTP, যাত্রীর তথ্য আর payment নিজে সম্পন্ন করুন।
@@ -146,7 +157,7 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 - কোনো hidden বা private booking API ব্যবহার করে না; শুধু সাইটের দৃশ্যমান button আর dropdown।
 - Payment, passenger information বা credential নেয় না, save-ও করে না। নিজে থেকে network-এ যায় শুধু Arm-এর সময়, একই রেলওয়ে সাইটের ঘড়ি পড়তে: cookie ছাড়া `HEAD` request, শুধু `Date` header পড়ে।
 - একাধিক tab বা account থেকে একসঙ্গে booking করে না। (সাইটের নিজের code-এ একাধিক tab ধরার error আছে; Railway সাইট একটাই tab-এ রাখুন।)
-- Permission শুধু `storage`। শুধু `https://eticket.railway.gov.bd/*` আর `https://train.shohoz.com/*`-এ চলে।
+- Permission শুধু `storage` আর (v1.0) `sidePanel`। শুধু `https://eticket.railway.gov.bd/*` আর `https://train.shohoz.com/*`-এ চলে।
 
 বিস্তারিত: [SECURITY.md](SECURITY.md)।
 
@@ -156,7 +167,8 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 
 ## ✅ Validation status
 
-- **345টি automated test pass** করে Node 20, 22 আর 24-এ (LinkeDOM synthetic DOM)। এর মধ্যে আছে backup পছন্দ, বগির অগ্রাধিকার, সাইটের ঘড়ির হিসাব, shortcut, card দেখে "টিকিট নেই" বোঝা, tab লুকালে বিরতি, I AGREE opt-in, Auto Retry, M4/H1/L2 regression, 2+2 সিট বাছাই আর Arm checklist-এর test। প্রতিটা push-এ GitHub Actions এগুলো আবার চালায়।
+- **v1.0.0-beta.1: 384টি automated test pass**; Side Panel আসল Chromium-এ কাল্পনিক mock site-এ চালানো হয়েছে (Run → checkout, Auto Retry reload-এ chip, Stop, Floating, panel বন্ধ, 900–1366 px চওড়ায় একই সিট)। আসল সাইটে, Edge-এ আর ফোনে beta এখনো চালানো হয়নি। বিস্তারিত: [VALIDATION.md](VALIDATION.md)।
+- **v0.9.4: 345টি automated test pass** করে Node 20, 22 আর 24-এ (LinkeDOM synthetic DOM)। এর মধ্যে আছে backup পছন্দ, বগির অগ্রাধিকার, সাইটের ঘড়ির হিসাব, shortcut, card দেখে "টিকিট নেই" বোঝা, tab লুকালে বিরতি, I AGREE opt-in, Auto Retry, M4/H1/L2 regression, 2+2 সিট বাছাই আর Arm checklist-এর test। প্রতিটা push-এ GitHub Actions এগুলো আবার চালায়।
 - `npm run check` চালায় JavaScript syntax, manifest, permission, host, release allowlist, icon-এর আকার আর version-এর মিলের check।
 - Chromium 141-এ একটা কাল্পনিক mock site-এ:
   - v0.9.0: সাইটের নিজের class নামসহ mock-এ token-এর দেরি (checkout 5.4 s; v0.8.2 একই অবস্থায় ২০ সেকেন্ড আটকে থাকত), সিট ফিরিয়ে দেওয়া (একই map থেকে আবার বাছাই, 4.0 s), আর নজরের সময় সিট খালি হওয়া (0.7–1.3 সেকেন্ডে select, একটাই Search)।
@@ -178,7 +190,7 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 
 ```
 extension/            Installable MV3 extension (Load unpacked this folder, or use the release ZIP)
-  manifest.json       storage permission only; two exact HTTPS hosts
+  manifest.json       storage + sidePanel permissions; two exact HTTPS hosts; version 0.99.1 / version_name 1.0.0-beta.1
   icons/              Extension icons (16/32/48/128 px)
   core.js             Pure seat-selection logic: best family group (pairs, compactness), quantity fallback, time gate
   site-adapter.js     Reads the railway page: journey, trains, coaches, seat map, blockers, checkout
@@ -186,10 +198,12 @@ extension/            Installable MV3 extension (Load unpacked this folder, or u
   assistant.js        Panel UI (shadow DOM), Run/Arm/Stop, Auto Retry, backups, coach priority, site clock for Arm, run timing line, shortcuts
   background.js       Service worker: single run lock, Arm navigation resume, timing/handoff store, keyboard commands
   timing.js           Measurement recorder and phase summary (instrumented time is NOT total extension time)
-tests/                345 Node tests (node:test + LinkeDOM fixtures)
+  sidepanel.html/css/js  v1.0 native side panel: a view of the page's controller (state in, allow-listed actions out)
+tests/                384 Node tests (node:test + LinkeDOM fixtures)
+qa/                   Real-Chromium side panel QA on a fictional mock site (not part of npm test)
 scripts/              check.cjs · benchmark.cjs · package.py (source ZIP) · package_extension.py (release ZIP)
 practice/             Offline practice site that runs the same code on a fictional railway page
-docs/                 User guide, install guide, architecture, known issues, audit, release notes
+docs/                 01_PRD … 06_Plan (v1.0 specs), user guide, install guide, architecture, known issues, audit, release notes
 START_HERE.html       Offline entry page (practice + guides)
 ```
 
@@ -201,10 +215,11 @@ Module আর data flow-এর বিস্তারিত: [docs/ARCHITECTURE.m
 
 ```bash
 npm ci                                  # dev dependency: linkedom (tests only)
-npm test                                # 345 tests
+npm test                                # 384 tests
 npm run check                           # syntax, manifest, permissions, allowlist, version match
 node scripts/benchmark.cjs              # synthetic DOM-read call counts (not live ms)
 python3 scripts/package_extension.py    # dist/RAR-Rail-Assist-Pro-v<version>-extension.zip + SHA256SUMS.txt
+python3 scripts/package_firefox.py      # dist/RAR-Rail-Assist-Pro-v<version>-firefox.zip (no side panel)
 ```
 
 Windows-এ `python3`-এর জায়গায় `python` লিখুন। Release কীভাবে বের হয় (manifest-এ নতুন version → `main`-এ push → GitHub Actions নিজেই tag আর Release বানিয়ে ZIP attach করে): [docs/RELEASING.md](docs/RELEASING.md)।
@@ -218,6 +233,8 @@ Windows-এ `python3`-এর জায়গায় `python` লিখুন। Rele
 
 | Document | বিষয় |
 |---|---|
+| [docs/01_PRD.md](docs/01_PRD.md) … [docs/06_Plan.md](docs/06_Plan.md) | v1.0 specs: requirements, flows, UI, technical, schema, plan |
+| [docs/release-notes/v1.0.0-beta.1.md](docs/release-notes/v1.0.0-beta.1.md) | Beta-র বাংলা release notes ও পরীক্ষার তালিকা |
 | [docs/INSTALL.md](docs/INSTALL.md) | Install, update, uninstall, troubleshooting |
 | [docs/USER_GUIDE.bn.md](docs/USER_GUIDE.bn.md) | সম্পূর্ণ বাংলা ব্যবহার-নির্দেশিকা |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules, run lifecycle, lock/handoff, storage keys |
@@ -240,7 +257,7 @@ Windows-এ `python3`-এর জায়গায় `python` লিখুন। Rele
 
 ### English summary
 
-RAR Rail Assist Pro is a personal Manifest V3 extension for Chrome and Edge that helps a family book seats together on the official Bangladesh Railway e-ticket site. It detects the train, class, coach and seat map automatically. It picks the best 2–4 seats in one coach (the most adjacent pairs, then the most compact group) with at least one geometrically adjacent pair, falling back to an authorised smaller count when needed. With Auto Retry it runs a fresh search and tries again until the seats are found, the user presses Stop/Esc, or the chosen time limit ends. It never retries after a seat click or when the site shows a login, notice, queue or verification page. It clicks the site's own controls one seat at a time with fresh verification before each click, then presses **Continue Purchase** once. OTP, passenger details and payment always stay with the user. Up to two backup train·class choices are checked on the same results page before a new search, and coaches can be given a check-first or skip list. Arm waits on the site's own clock, read from the HTTP `Date` header of cookie-less `HEAD` requests to the same official site; that is the only request the extension makes itself. The panel shows where each run's time went, and Alt+Shift+R / S / H run, stop and show or hide it. It requests only the `storage` permission and runs only on the two official hosts. It never bypasses CAPTCHA, queues or verification.
+RAR Rail Assist Pro is a personal Manifest V3 extension for Chrome and Edge that helps a family book seats together on the official Bangladesh Railway e-ticket site. It detects the train, class, coach and seat map automatically. It picks the best 2–4 seats in one coach (the most adjacent pairs, then the most compact group) with at least one geometrically adjacent pair, falling back to an authorised smaller count when needed. With Auto Retry it runs a fresh search and tries again until the seats are found, the user presses Stop/Esc, or the chosen time limit ends. It never retries after a seat click or when the site shows a login, notice, queue or verification page. It clicks the site's own controls one seat at a time with fresh verification before each click, then presses **Continue Purchase** once. OTP, passenger details and payment always stay with the user. Up to two backup train·class choices are checked on the same results page before a new search, and coaches can be given a check-first or skip list. Arm waits on the site's own clock, read from the HTTP `Date` header of cookie-less `HEAD` requests to the same official site; that is the only request the extension makes itself. The panel shows where each run's time went, and Alt+Shift+R / S / H run, stop and show or hide it. It requests only the `storage` and (v1.0) `sidePanel` permissions and runs only on the two official hosts. From v1.0.0-beta.1 its controls live in the browser's native side panel on Chrome / Edge (the page keeps a small status chip; Firefox keeps the in-page panel), the row rule is one seat policy (Strict / Normal / Flexible), and every Auto Retry is bounded (10–120 min, adaptive slow-down only, ≤ 15 s). It never bypasses CAPTCHA, queues or verification.
 
 **Download:** [latest extension ZIP](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/latest/download/RAR-Rail-Assist-Pro-extension.zip). Extract it, open `chrome://extensions` (or `edge://extensions`), turn on Developer mode, click **Load unpacked** and select the extracted folder.
 

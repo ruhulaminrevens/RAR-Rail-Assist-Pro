@@ -108,7 +108,7 @@ test('v0.7.0: keyboard shortcuts are forwarded to the tab they were pressed on, 
   onCommand('run-now',{id:3});onCommand('stop-run');onCommand('unknown',{id:3});await new Promise(r=>setImmediate(r));
   assert.deepEqual(sent,[[3,'command','run-now'],[7,'command','stop-run']]);assert.equal(queries.length,1);
   const manifest=JSON.parse(fs.readFileSync(require.resolve('../extension/manifest.json'),'utf8'));
-  assert.deepEqual(Object.keys(manifest.commands),['run-now','stop-run','toggle-panel']);assert.deepEqual(manifest.permissions,['storage']);
+  assert.deepEqual(Object.keys(manifest.commands),['run-now','stop-run','toggle-panel']);assert.deepEqual(manifest.permissions,['storage','sidePanel']);
 });
 test('v0.7.0: the panel can read the keys Chrome really assigned (a clashing suggested key comes back empty)',async()=>{
   let listener;const ask=(chrome,url='https://eticket.railway.gov.bd/')=>{vm.runInNewContext(fs.readFileSync(require.resolve('../extension/background.js'),'utf8'),{chrome,URL,Date,Promise});

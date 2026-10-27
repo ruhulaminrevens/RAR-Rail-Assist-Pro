@@ -132,23 +132,12 @@ test('panel: a first seat refused beyond the bound ends the attempt and Auto Ret
 
 // ---- Live Watch ----
 const sparse=()=>({GA:['available','booked','booked','booked','available','booked']});
-test('watch: an open map without a group is watched in place; a released seat is taken without a new Search',async()=>{
- const maps=sparse(),f=fixture({maps,official:true}),s=site(f),rec=recorder(f);f.driver.timing=rec;reserve(f,s);
- let ext=0;f.driver.extendDeadline=ms=>{ext=ms;};
- s.later(5000,()=>{maps.GA[1]='available';f.render();});
- const {result,error}=await settleRun(run(f,{watchMs:30000}));assert.ok(result,error?.message);
- assert.deepEqual(result.seats.sort(),['GA-1','GA-2']);assert.equal(ext,60000);
- const hit=marks(rec,'watch_hit');assert.equal(hit.length,1);assert.ok(hit[0].meta.ms>=5000&&hit[0].meta.ms<7000,JSON.stringify(hit[0].meta));
- assert.equal(f.calls.filter(c=>c.startsWith('book:')).length,0);
-});
-test('watch: the window ends with a retryable no-click miss, and the export stays small',async()=>{
+test('v1.0: Live Watch is gone from the engine; even an old plan with watchMs misses at once with no watch marks',async()=>{
  const f=fixture({maps:sparse(),official:true}),rec=recorder(f);f.driver.timing=rec;
  const {error}=await settleRun(run(f,{watchMs:30000}));
- assert.equal(error.code,'no_group');assert.equal(error.retryable,true);assert.match(error.message,/নজর রাখা হয়েছে/);
- assert.ok(f.driver.now()>=30000&&f.driver.now()<33000,String(f.driver.now()));
- const end=marks(rec,'watch_ended')[0].meta;assert.equal(end.outcome,'window');assert.ok(end.passes>=20,JSON.stringify(end));
- assert.ok(rec.snapshot().marks.length<45,`${rec.snapshot().marks.length} marks`);assert.ok(rec.snapshot().waits.length<12);
- assert.ok(!f.calls.some(c=>/^(seat|sent|book):/.test(c)));
+ assert.equal(error.code,'no_group');assert.equal(error.retryable,true);assert.ok(f.driver.now()<3000,String(f.driver.now()));
+ assert.doesNotMatch(error.message,/নজর/);assert.equal(rec.snapshot().marks.filter(m=>/^watch_/.test(m.name)).length,0);
+ assert.ok(!f.calls.some(c=>/^(seat|sent):/.test(c)));
 });
 test('watch: off (0) keeps the immediate miss',async()=>{
  const f=fixture({maps:sparse()});const {error}=await settleRun(run(f,{watchMs:0}));
@@ -163,13 +152,6 @@ test('watch: never when two maps were reached (a backup was opened): a fresh Sea
  const f=fixture({maps:sparse()});
  const {error}=await settleRun(run(f,{watchMs:30000,backups:[{trainId:'771',className:'S_CHAIR'}]}));
  assert.equal(error.code,'no_group');assert.ok(f.driver.now()<5000,String(f.driver.now()));
-});
-test('watch: the map closed by the site ends the watch at once; Stop ends it too',async()=>{
- const f=fixture({maps:sparse()}),s=site(f);s.later(3000,()=>f.document.querySelector('#seatMap').setAttribute('hidden',''));
- const {error}=await settleRun(run(f,{watchMs:30000}));
- assert.equal(error.code,'no_group');assert.match(error.message,/বন্ধ হয়ে গেছে/);assert.ok(f.driver.now()<6000);
- const g=fixture({maps:sparse()}),t=site(g);t.later(2000,()=>g.stop());
- const r=await settleRun(run(g,{watchMs:30000}));assert.match(r.error.message,/Stopped/);
 });
 test('panel (v0.9.2): Live Watch is removed; an open map without a group goes straight to a fresh Search',async()=>{
  const f=fixture({maps:sparse()});

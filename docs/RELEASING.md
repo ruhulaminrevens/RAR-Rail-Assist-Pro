@@ -5,7 +5,10 @@ Releases are built by GitHub Actions. Pushing a new manifest version to `main` i
 ## Checklist
 
 1. Update the version in **both** `extension/manifest.json` and `package.json`. `npm run check` fails if they differ.
-2. Update the fallback version in `extension/assistant.js`, the `||'X.Y.Z'` after `getManifest`. The panel reads the
+   For a pre-release (v1.0): `manifest.version` stays numeric (e.g. `0.99.1`) and `version_name` carries the display version
+   (`1.0.0-beta.1`), which must equal `package.json`. Tags, release names and ZIP names use the display version; a version
+   with `-beta.N` is published as a GitHub **pre-release** and never becomes "latest" (push its tag from the beta branch).
+2. Update the fallback version in `extension/assistant.js`, the `||'X.Y.Z'` after `getManifest` (the display version). The panel reads the
    manifest version at runtime, and `npm run check` fails if the fallback differs from the manifest.
 3. Add a section to `CHANGELOG.md` and create `docs/release-notes/vX.Y.Z.md`.
 4. Run locally:

@@ -52,8 +52,9 @@ test('engine: four separate seats are clicked in one coach and Continue is sent 
  assert.equal(r.spread,true);assert.equal(r.seats.length,4);assert.ok(f.calls.includes('continue'));
  const g=fixture({maps});await assert.rejects(E.create(g.adapter,g.driver).run({...g.plan,mode:'family',count:4,minCount:4}),e=>e.code==='no_group');
 });
-test('panel: the flexible option is off by default, saved, and travels in the plan',async()=>{
- const h=await harness();assert.equal(h.$('flexSeats').checked,false);
- h.$('flexSeats').checked=true;h.$('flexSeats').onchange();await h.settle();assert.equal(h.storage[KEY].flexSeats,true);assert.match(h.$('advancedState').textContent,/Flexible ON/);
- const again=await harness({storage:{[KEY]:h.storage[KEY]}});assert.equal(again.$('flexSeats').checked,true);
+test('panel: the flexible policy is off by default, saved, and travels in the plan (v1.0 seat policy)',async()=>{
+ const h=await harness();assert.equal(h.$('seatPolicy').value,'normal');assert.equal(h.$('flexSeats'),null);
+ h.$('seatPolicy').value='flexible';h.$('seatPolicy').onchange();await h.settle();assert.equal(h.storage[KEY].seatPolicy,'flexible');assert.equal(h.storage[KEY].flexSeats,undefined);assert.match(h.$('policyNote').textContent,/৪ সিটে জোড়া না থাকলে/);
+ const again=await harness({storage:{[KEY]:h.storage[KEY]}});assert.equal(again.$('seatPolicy').value,'flexible');
+ again.choose();await again.$('run').onclick();await again.settle();assert.ok(again.calls.length>0,again.$('status').textContent);
 });

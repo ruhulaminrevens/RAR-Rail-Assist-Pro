@@ -27,8 +27,6 @@
   const GATE_MS=10000,IGNORED_MS=1500,RECLICK_LIMIT=1;
   // A first seat the site refused, with nothing held: choose again from the same open map, this many times per attempt.
   const REPLAN_LIMIT=2;
-  // Live Watch: re-read an open map on DOM changes, at most every WATCH_GAP_MS, at least every WATCH_IDLE_MS.
-  const WATCH_GAP_MS=400,WATCH_IDLE_MS=800,WATCH_MAX_MS=120000;
   const fail=(code,message)=>Object.assign(new Error(message),{code});
 
   // Coach-map stability. A map counts as settled when its fingerprint (ids, states, geometry) stays unchanged
@@ -73,13 +71,10 @@
     const attempt=fn=>{try{return fn();}catch{return null;}};
     const Traw=driver.timing||(TM?TM.noop():{mark(){},leaf(){},beginWait(){return{};},pollEval(){},
       observerEval(){},wake(){},readyPolled(){},readyObserved(){},endWait(){}});
-    /* Live Watch repeats the same read-only discovery many times. Those passes are summarised (watch_* marks) instead of
-       recording every inner mark and wait, which would make one attempt's timing export grow without bound. */
-    let quiet=false;const hush={};
-    const T={mark:(n,m)=>{if(!quiet)Traw.mark(n,m);},leaf:(k,ms)=>{if(!quiet)Traw.leaf(k,ms);},beginWait:l=>quiet?hush:Traw.beginWait(l),
-      pollEval:(w,ms)=>{if(w!==hush)Traw.pollEval(w,ms);},wake:(w,k)=>{if(w!==hush)Traw.wake(w,k);},
-      readyPolled:w=>{if(w!==hush)Traw.readyPolled(w);},endWait:(w,o)=>{if(w!==hush)Traw.endWait(w,o);}};
-    const say=(message,phase)=>{if(!quiet)driver.progress(message,phase);};
+    // v1.0: Live Watch (and its muted timing wrapper) is removed; every pass is recorded directly.
+    const T={mark:(n,m)=>Traw.mark(n,m),leaf:(k,ms)=>Traw.leaf(k,ms),beginWait:l=>Traw.beginWait(l),
+      pollEval:(w,ms)=>Traw.pollEval(w,ms),wake:(w,k)=>Traw.wake(w,k),readyPolled:w=>Traw.readyPolled(w),endWait:(w,o)=>Traw.endWait(w,o)};
+    const say=(message,phase)=>driver.progress(message,phase);
     const hr=typeof driver.hrnow==='function'?driver.hrnow:driver.now;
     const timed=(kind,fn)=>{const s=hr();try{return fn();}finally{T.leaf(kind,hr()-s);}};
     // Wait for a DOM change (optionally inside `root`) or `ms`; resolves 'mutation' or 'timeout'.
@@ -96,7 +91,6 @@
         return await body();
       }catch(e){
         if(clicked)e.afterClick=true;
-        quiet=false;
         e.retryable=(!e.afterClick||e.safeAfterClick===true)&&RETRYABLE.has(e.code);
         // The decision that ended this attempt, saved with its timing before any reload (bounded, no page content).
         T.mark('run_error',{code:e.code||null,retryable:!!e.retryable,seat_dispatched:clicked,continue_dispatched:continued,message:String(e.message||'').slice(0,600)});
@@ -149,7 +143,6 @@
       /* Look for an acceptable group for ONE train · class, without clicking any seat. Only harmless controls are used
          (expand the card, Book Now, coach dropdown, Close). Returns the open map with its group, or throws a coded
          error. Every seat of a group is in one coach. */
-      const reached=new Set(); // train · class whose seat map this attempt reached
       async function discover(target,index){
         const {trainId,className}=target;
         T.mark(target.coachName?'target_rechecked':'target_started',{index,trainId,className});
@@ -216,7 +209,6 @@
         }
         let snapshot=await wait(()=>adapter.seats(trainId),'Seat map');
         T.mark('seat_map_ready',{trainId,coach:snapshot.coach.name,seats:snapshot.items.length,unknown:snapshot.unknown});
-        reached.add(`${trainId}|${className}`);
         if(snapshot.items.some(x=>x.state==='selected'))throw new Error('Existing seat selection detected. Continue manually.');
         const all=snapshot.options;
         let choices=plan.coach&&plan.coach!=='auto'?all.filter(o=>o.name===plan.coach):all.filter(o=>plan.includeExtra||!o.extra);
@@ -325,36 +317,6 @@
         return {trainId,className,trainName:t.name,group,snapshot};
       }
 
-      /* Live Watch. The site updates an OPEN seat map live (its own socket events: seats reserved, released, in progress),
-         but never the ticket counts on the train cards. When the only map this attempt opened has no acceptable group,
-         that map is watched in place for the user's window: a released seat is seen at once, without the pause, reload,
-         train list and map load of a fresh Search. Every pass is the same read-only discovery as before (coach dropdown
-         only, no seat clicked, no request to the site); passes run on DOM changes, at most every WATCH_GAP_MS and at
-         least every WATCH_IDLE_MS. When the window ends the attempt ends exactly as before (Auto Retry searches again). */
-      let watchLeft=Math.max(0,Math.min(WATCH_MAX_MS,Number(plan.watchMs)||0));
-      const mapOpen=target=>!!attempt(()=>adapter.coaches(target.trainId))&&(attempt(()=>adapter.activeClass(target.trainId))||driver.openClass?.(target.trainId))===target.className;
-      async function watch(target,index,miss){
-        const started=driver.now(),end=started+watchLeft;let last=miss,lastPass=started,passes=0;
-        driver.extendDeadline?.(watchLeft+30000);
-        T.mark('watch_started',{trainId:target.trainId,className:target.className,window_ms:watchLeft});
-        const tell=()=>driver.progress(`খোলা map-এ নজর রাখছি: ট্রেন ${target.trainId} · ${target.className} · ${Math.max(0,Math.ceil((end-driver.now())/1000))}s বাকি${passes?` · ${passes} বার দেখা`:''}\nএখন: ${clean(last).split('\n')[0].split('।')[0].slice(0,140)}।\nসিট খালি হলেই নেবে; কোনো সিট click হয়নি।`,'watching');
-        tell();
-        try{
-          for(;;){
-            const card=attempt(()=>adapter.train(target.trainId).card);
-            await change(Math.max(1,Math.min(WATCH_IDLE_MS,end-driver.now())),card?.isConnected?card:undefined);
-            const gap=WATCH_GAP_MS-(driver.now()-lastPass);if(gap>0)await driver.sleep(gap);
-            assert();if(driver.now()>=end)break;
-            if(!mapOpen(target)){T.mark('watch_ended',{passes,ms:driver.now()-started,outcome:'map_closed'});throw fail('no_group',`${clean(last)}\nনজরের সময় seat map বন্ধ হয়ে গেছে। কোনো সিট click করা হয়নি।`);}
-            lastPass=driver.now();passes++;quiet=true;
-            try{const r=await discover(target,index);quiet=false;T.mark('watch_hit',{passes,ms:driver.now()-started});return r;}
-            catch(e){quiet=false;if(e.code!=='no_group')throw e;last=e.message;if(passes<=3||passes%10===0)T.mark('watch_pass',{passes,code:e.code});}
-            tell();
-          }
-          T.mark('watch_ended',{passes,ms:driver.now()-started,outcome:'window'});
-          throw fail('no_group',`${clean(last)}\nখোলা map-এ ${Math.round((driver.now()-started)/1000)} সেকেন্ড নজর রাখা হয়েছে (${passes} বার দেখা); গ্রহণযোগ্য group আসেনি। কোনো সিট click করা হয়নি।`);
-        }finally{quiet=false;watchLeft=Math.max(0,watchLeft-(driver.now()-started));}
-      }
       // Slot mode compares trains by a descriptor; the winner is then opened and read again before any selection.
       const resolve=async candidate=>{
         if(!slotMode)return candidate;
@@ -366,7 +328,6 @@
       // Primary first, then the user's backups, all on this one search page. The first train · class with an
       // acceptable group wins; only when none has one is the attempt over (Auto Retry then searches again).
       let found=null;const misses=[];
-      const watchable=target=>watchLeft>0&&reached.size===1&&reached.has(`${target.trainId}|${target.className}`)&&mapOpen(target);
       for(const [index,target] of targets.entries()){
         try{const candidate={...await discover(target,index),index};
           if(!slotMode){found=candidate;break;}
@@ -375,15 +336,11 @@
         }
         catch(e){
           const single=!slotMode&&targets.length===1;
-          if(!['no_group','not_ready','no_class'].includes(e.code)||(single&&!(e.code==='no_group'&&watchable(target))))throw e;
+          if(!['no_group','not_ready','no_class'].includes(e.code)||single)throw e;
           misses.push({index,target,code:e.code,message:clean(e.message),error:e});
           T.mark('target_missed',{index,trainId:target.trainId,className:target.className,code:e.code});
         }
       }
-      // Watch only when exactly one map was reached in this attempt: with several, a fresh Search covers them all.
-      if(!found){const m=misses.find(x=>x.code==='no_group'&&watchable(x.target));
-        if(m){try{found={...await watch(m.target,m.index,m.error.message),index:m.index};}
-          catch(e){if(e.code!=='no_group')throw e;m.message=clean(e.message);m.error=e;}}}
       if(!found){
         if(!slotMode&&targets.length===1)throw misses[0].error;
         const text=misses.map(m=>`${slotMode?'':`${ordinal(m.index)} পছন্দ `}(ট্রেন ${m.target.trainId} · ${m.target.className}): ${m.message}`).join('\n');

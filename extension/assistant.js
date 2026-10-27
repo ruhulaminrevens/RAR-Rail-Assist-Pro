@@ -8,10 +8,15 @@
   const bootMs=globalThis.performance?.now?.()??0; // ms since this page's navigation started
   const loc=location.protocol==='file:'&&globalThis.RRPractice?.location?globalThis.RRPractice.location:location;
   const C=globalThis.RRCore,A=globalThis.RRAdapter,adapter=A.create({document,location:loc});
-  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.9.4';
+  const VERSION=(()=>{try{const m=chrome.runtime.getManifest?.();return m?.version_name||m?.version;}catch{return null;}})()||'1.0.0-beta.1';
   const key=`rarRailAuto2:${loc.hostname}`,stored=(await chrome.storage.local.get(key))[key]||{};
   // The disclaimer opt-in is one decision for both official hosts (same railway e-ticket terms), unlike per-host preferences.
   const AGREE_KEY='rarRailAgree',agreeShared=(await chrome.storage.local.get(AGREE_KEY))[AGREE_KEY];
+  /* v1.0 view modes (docs/02_AppFlow.md §2). The worker says whether a native side panel is open for this tab, so a page
+     that an Auto Retry search just reloaded shows only the status chip at once (no flash of the classic panel). */
+  const UI_KEY='rarPanelUi';let uiMode='side',spExpected=false;
+  try{uiMode=(await chrome.storage.local.get(UI_KEY))[UI_KEY]?.mode==='floating'?'floating':'side';}catch{}
+  try{spExpected=!!(await chrome.runtime.sendMessage({type:'sp_status',doc:DOC}))?.open;}catch{}
   const cfg={count:2,mode:'prefer_adjacent',advance:true,trainId:'',coach:'auto',includeExtra:false,trip:null,template:null,...stored};
   delete cfg.timingMode; // unused setting from older versions
   cfg.advance=true; // User-authorized automatic Continue; migrate previously saved false.
@@ -26,15 +31,15 @@
   const slotMode=()=>!cfg.trainId;
   const retryEnabled=()=>slotMode()||cfg.autoRetry;
   cfg.retryEvery=[2,3,5,10].includes(Number(stored.retryEvery))?Number(stored.retryEvery):3;
-  cfg.retryLimit=[10,30,60,0].includes(Number(stored.retryLimit))?Number(stored.retryLimit):30;
-  // v0.9.2: Live Watch was removed from the panel at the user's request (time lost without benefit); no watch is sent.
-  // Flexible seats (opt-in): front/back rows avoided for one seat, used only as pairs otherwise; four separate seats when no pair.
-  cfg.flexSeats=stored.flexSeats===true;
+  // v1.0: Auto Retry is always bounded, in every mode: 10–120 minutes (default 60; the old "until Stop" becomes 60).
+  cfg.retryLimit=C.retryLimitMinutes(stored.retryLimit);
   cfg.sound=stored.sound!==false;
-  /* v0.9.1 rows: close rows (same or neighbouring) are always tried first; by default a group with one adjacent pair and
-     the rest anywhere in the same coach is accepted next. strictRows (opt-in) keeps the old hard limit. The old
-     closeRows key (on for everyone by default) is not carried over. */
-  cfg.strictRows=stored.strictRows===true;
+  /* v1.0 seat policy (strict | normal | flexible) replaces the v0.9.1 strictRows and v0.9.2 flexSeats toggles, which
+     could both be on and contradict each other. Both on → the user chooses once (policyReview) before the next Run.
+     Ranking is unchanged: the policy only sets the same two flags for the engine. */
+  Object.assign(cfg,C.migratePolicy(stored));
+  for(const k of ['strictRows','flexSeats','closeRows','watch'])delete cfg[k];
+  cfg.prefsVersion=2;
   cfg.backups=(Array.isArray(stored.backups)?stored.backups:[]).filter(b=>/^\d{3,5}$/.test(String(b?.trainId))&&/^[A-Z_]{2,18}$/.test(String(b?.className))).slice(0,2);
   cfg.coachFirst=typeof stored.coachFirst==='string'?stored.coachFirst.slice(0,80):'';cfg.coachSkip=typeof stored.coachSkip==='string'?stored.coachSkip.slice(0,80):'';
   cfg.autoAgree=typeof agreeShared?.on==='boolean'?agreeShared.on:stored.autoAgree===true; // opt-in only: the user's own acceptance of the site's disclaimer
@@ -42,7 +47,7 @@
   let lastRunResult=null,currentPhase='ready',checkoutExpected=null,activeRetry=null,checkoutAlerted=false,claiming=true; // Terminal outcome is also mirrored in session storage.
   let paused=null,retryPlan=null,shownBlocker=null,agreeClicks=0; // Auto Retry pause (tab hidden), last failed attempt, blocker on the board
   let scanTimer=null,pageObserver=null,retired=false,pageLoadedByRun=false; // pageLoadedByRun: this page is a search the run itself opened (Arm/Auto Retry) // retired: this copy was orphaned by an extension reload/update
-  let lastSiteTrip='',lastOptions='',openClasses=new Map(),outlines=[];
+  let lastSiteTrip='',lastOptions='',openClasses=new Map(),outlines=[],lastExplanation=null,spPort=null,spStateTimer=null,spLast='',spWait=null;
   const host=document.createElement('rar-rail-assist');
   /* Phone (narrow screen, e.g. Firefox for Android): the panel sits at the bottom across the width and starts as the
      small bar, so the railway page stays visible; tap the bar to open it. Desktop keeps the top-right panel. */
@@ -116,9 +121,17 @@
   :host([data-phone]) input,:host([data-phone]) select,:host([data-phone]) .seg button,:host([data-phone]) .slots button{height:40px;font-size:15px}
   :host([data-phone]) header button{width:38px;height:38px}:host([data-phone]) .actionbar button{min-height:44px}
   :host([data-phone]) .toggle input{width:20px;height:20px}:host([data-phone]) .board .status{max-height:6.5em}:host([data-phone]) #keysNote{display:none!important}
+  /* v1.0 status chip: the only page UI while the native side panel is in charge. */
+  #chip{display:none;align-items:center;gap:8px;max-width:min(400px,calc(100vw - 24px));min-height:36px;padding:3px 4px 3px 12px;border-radius:999px;
+    background:linear-gradient(145deg,rgba(12,62,49,.96),rgba(14,79,61,.93));color:#fff;border:1px solid #ffffff35;box-shadow:0 7px 22px #092b2345;font-size:12.5px}
+  #chip .dot{width:8px;height:8px;border-radius:50%;background:#a3bcb1;flex-shrink:0}#chip[data-tone="go"] .dot{background:#2fd08f}#chip[data-tone="wait"] .dot{background:#ffc531}#chip[data-tone="stop"] .dot{background:#ff6b5c}
+  #chipText{min-width:0;max-width:46ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #chipStop{flex-shrink:0;padding:5px 12px;border-radius:999px;background:#103d33cc;color:#ff9a9a;border-color:#e45c5c;box-shadow:none}
+  .sp .panel,.sp #mini{display:none!important}.sp #chip{display:flex}
   @media(prefers-reduced-transparency:reduce){.panel{backdrop-filter:none;-webkit-backdrop-filter:none;background:#f3faf7}}
   @media(prefers-reduced-motion:reduce){*{transition:none!important}}
   </style><div id="wrap">
+  <div id="chip" data-tone="idle" role="status" aria-live="polite" title="RAR Rail Assist Pro · বিস্তারিত Side Panel-এ"><span class="dot" aria-hidden="true"></span><span id="chipText">RAR Rail Assist Pro · Side Panel</span><button id="chipStop" hidden>Stop</button></div>
   <div id="mini" class="mini" data-tone="idle"><button id="expand" title="Panel খুলুন"><span id="miniText">RAR Rail Assist Pro</span></button><button id="miniAction">Run</button><button id="miniStop">Stop</button></div>
   <section class="panel" aria-label="RAR Rail Assist Pro">
   <header><div class="brand"><h1>RAR Rail Assist Pro</h1><small>Pro · Smart family booking · ${VERSION}</small></div><button id="collapse" title="ছোট করুন" aria-label="Panel ছোট করুন">−</button></header>
@@ -128,21 +141,20 @@
   <div id="bookingSetup">
   <div class="card journey"><p class="trip" id="trip">সাইটের journey পূরণ করুন</p><div class="row"><label>যাত্রার তারিখ<input id="date" type="date"></label><label>Class<select id="className"></select></label></div><p class="muted" id="pageState"></p></div>
   <label>ট্রেন<select id="train"><option value="">সাইটে Search Trains দিন</option></select></label>
-  <div id="slotBox"><div class="slots" role="group" aria-label="From station থেকে ছাড়ার সময়">${A.TIME_SLOTS.map(s=>`<button type="button" data-slot="${s.id}" aria-pressed="false">${s.label}</button>`).join('')}</div><p class="note" id="slotNote">From station থেকে এই সময়ে ছাড়া যেকোনো ট্রেন · Stop না চাপা পর্যন্ত Retry</p></div>
+  <div id="slotBox"><div class="slots" role="group" aria-label="From station থেকে ছাড়ার সময়">${A.TIME_SLOTS.map(s=>`<button type="button" data-slot="${s.id}" aria-pressed="false">${s.label}</button>`).join('')}</div><p class="note" id="slotNote">From station থেকে এই সময়ে ছাড়া যেকোনো ট্রেন · Auto Retry সবসময় চালু, নির্ধারিত সর্বোচ্চ সময় পর্যন্ত</p></div>
   <div class="row"><div class="field"><span class="flabel" id="countLabel">সিট</span><div class="seg" id="seatPicker" role="group" aria-labelledby="countLabel">${[1,2,3,4].map(n=>`<button type="button" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div><select id="count" hidden tabindex="-1" aria-hidden="true"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></div><label>বগি<select id="coach"><option value="auto">Auto · সাধারণ বগি</option></select></label></div>
   <label id="minRow">কম সিট পাওয়া গেলে<select id="minCount"></select></label>
+  <label>সিটের নীতি<select id="seatPolicy"></select></label><p class="note" id="policyNote"></p>
   <div class="card summary"><div id="preflight" aria-live="polite"></div><div class="auto-line" title="Final verification-এর পরে Continue একবার পাঠাবে।"><span>Auto Continue · সব সিট যাচাইয়ের পরে একবার</span><span class="on">ON</span><input id="advance" type="checkbox" checked disabled hidden></div></div>
   <details class="fold" id="advancedBox"><summary>আরও options <span class="option-state" id="advancedState"></span></summary>
     <div class="toggles">
       <label class="toggle" title="XTR বগিতে অতিরিক্ত charge প্রযোজ্য হতে পারে।"><input id="includeExtra" type="checkbox">Auto-তে XTR বগিও খুঁজুন</label>
-      <label class="toggle" title="বন্ধ থাকলে: আগে একই বা পাশের সারি; না পেলে একটা পাশাপাশি জোড়া আর বাকি সিট একই বগির যেকোনো জায়গায়।"><input id="strictRows" type="checkbox">শুধু একই বা পাশের সারি (দূরের সিট নেবে না)</label>
-      <label class="toggle" title="১ সিট: সামনের ও পেছনের সারি বাদ। ২/৩/৪ সিট: ওই সারির সিট শুধু পাশাপাশি জোড়া হলে। ৪ সিটে কোনো জোড়া না থাকলে একই বগির সবচেয়ে ভালো আলাদা ৪টি।"><input id="flexSeats" type="checkbox">সিট পাওয়ার সম্ভাবনা বাড়ান (flexible)</label>
       <label class="toggle"><input id="autoRetry" type="checkbox">না পেলে আবার Search করুন</label>
       <label class="toggle"><input id="sound" type="checkbox">ফলাফল শব্দে জানান</label>
       <label class="toggle" title="শুধু official Disclaimer; OTP, CAPTCHA, XTR charge বা payment নয়।"><input id="autoAgree" type="checkbox">Disclaimer-এ I AGREE নিজে চাপুক</label>
     </div>
     <p class="note" id="agreeNote" hidden>চালু করে আপনি নিশ্চিত করছেন যে Terms and Conditions পড়েছেন ও মেনে নিচ্ছেন। এই setting eticket.railway.gov.bd ও train.shohoz.com-এ শুধু Disclaimer-এর I AGREE চাপবে।</p>
-    <div class="row" id="retryOpts"><label>প্রতি চেষ্টার মাঝে<select id="retryEvery"><option value="2">2 সেকেন্ড</option><option value="3">3 সেকেন্ড</option><option value="5">5 সেকেন্ড</option><option value="10">10 সেকেন্ড</option></select></label><label id="retryLimitLabel">সর্বোচ্চ সময়<select id="retryLimit"><option value="10">10 মিনিট</option><option value="30">30 মিনিট</option><option value="60">60 মিনিট</option><option value="0">Stop না চাপা পর্যন্ত</option></select></label></div>
+    <div class="row" id="retryOpts"><label>প্রতি চেষ্টার মাঝে<select id="retryEvery"><option value="2">2 সেকেন্ড</option><option value="3">3 সেকেন্ড</option><option value="5">5 সেকেন্ড</option><option value="10">10 সেকেন্ড</option></select></label><label id="retryLimitLabel">সর্বোচ্চ সময়<select id="retryLimit"><option value="10">10 মিনিট</option><option value="30">30 মিনিট</option><option value="60">60 মিনিট</option><option value="90">90 মিনিট</option><option value="120">120 মিনিট</option></select></label></div>
     <p class="note" id="retryNote"></p>
     <details class="sub" id="backupBox"><summary>Backup পছন্দ <span class="option-state" id="backupCount"></span></summary><div class="row"><label>২য় পছন্দ<select id="backup1"></select></label><label>৩য় পছন্দ<select id="backup2"></select></label></div><p class="note">প্রথম acceptable group নেয়। সবগুলোতে না পেলে তবেই fresh Search।</p></details>
     <details class="sub" id="coachBox"><summary>বগির অগ্রাধিকার <span class="option-state" id="coachPrefInfo"></span></summary><div class="row"><label>আগে দেখুন<input id="coachFirst" maxlength="80" placeholder="GHA, UMA" autocomplete="off" spellcheck="false"></label><label>বাদ দিন<input id="coachSkip" maxlength="80" placeholder="TA" autocomplete="off" spellcheck="false"></label></div><p class="note">Dropdown-এর বগির নাম কমা দিয়ে লিখুন।</p></details>
@@ -168,15 +180,16 @@
     currentPhase='needs_user';$('phase').textContent=phaseLabels.needs_user;$('status').classList.remove('error');
     $('status').textContent=$('miniText').textContent='RAR Rail Assist Pro update বা Reload হয়েছে। নতুন version চালাতে এই tab Refresh করুন।';
     $('board').dataset.tone=$('mini').dataset.tone='wait';
-    for(const e of shadow.querySelectorAll('input,select,[data-slot],#run,#arm,#read,#preview,#reset,#stop,#miniAction,#miniStop,#seatPicker button,#diagnostics,#timing'))e.disabled=true;
+    for(const e of shadow.querySelectorAll('input,select,[data-slot],#run,#arm,#read,#preview,#reset,#stop,#miniAction,#miniStop,#chipStop,#seatPicker button,#diagnostics,#timing'))e.disabled=true;
+    updateChip();try{spPort?.disconnect();}catch{}spPort=null;
   }
   const collapsed=value=>$('wrap').classList.toggle('collapsed',value);
   if(host.hasAttribute('data-phone'))collapsed(true);
   try{narrow?.addEventListener?.('change',place);}catch{}
-  const phaseLabels={ready:'প্রস্তুত',armed:'সময়ের অপেক্ষা',train_search:'ট্রেন খোঁজা',coach_scan:'বগি যাচাই',fallback_selected:'Fallback',seat_selection:'সিট নির্বাচন',selection_confirmed:'সিট যাচাই',continue_dispatched:'Continue পাঠানো',checkout_observed:'Checkout দেখা গেছে',completed:'সম্পন্ন',error:'থেমেছে',cancelled:'বন্ধ করা হয়েছে',retry_wait:'আবার চেষ্টা',paused:'বিরতি',needs_user:'আপনার ধাপ',watching:'নজর রাখছি'};
+  const phaseLabels={ready:'প্রস্তুত',armed:'সময়ের অপেক্ষা',train_search:'ট্রেন খোঁজা',coach_scan:'বগি যাচাই',fallback_selected:'Fallback',seat_selection:'সিট নির্বাচন',selection_confirmed:'সিট যাচাই',continue_dispatched:'Continue পাঠানো',checkout_observed:'Checkout দেখা গেছে',completed:'সম্পন্ন',error:'থেমেছে',cancelled:'বন্ধ করা হয়েছে',retry_wait:'আবার চেষ্টা',paused:'বিরতি',needs_user:'আপনার ধাপ'};
   const toneOf=phase=>['error','cancelled'].includes(phase)?'stop':['armed','retry_wait','paused','needs_user'].includes(phase)?'wait':phase==='ready'?'idle':'go';
   const info=(message,error=false,phase)=>{if(phase)currentPhase=phase;$('phase').textContent=phaseLabels[currentPhase]||currentPhase;$('status').textContent=message;$('status').classList.toggle('error',error);
-    const tone=error?'stop':toneOf(currentPhase);$('board').dataset.tone=tone;$('mini').dataset.tone=tone;$('miniText').textContent=message.split('\n')[0];};
+    const tone=error?'stop':toneOf(currentPhase);$('board').dataset.tone=tone;$('mini').dataset.tone=tone;$('miniText').textContent=message.split('\n')[0];updateChip();};
   const attempt=fn=>{try{return fn();}catch{return null;}};
   const clearPreview=()=>{for(const [e,a,b]of outlines){e.style.outline=a;e.style.outlineOffset=b;}outlines=[];};
   function options(el,items,value){
@@ -197,6 +210,8 @@
       titleTimer=setTimeout(()=>{document.title=titleBase;},20000);
     }catch{}
     if(!cfg.sound)return;
+    // With the side panel in charge the tone plays there (the user's click was in the panel, so its audio is allowed).
+    if(spPort&&uiMode==='side'){try{spPort.postMessage({type:'alert',kind});return;}catch{}}
     try{
       unlockAudio();if(!audio||audio.state==='closed')return;
       const tones=kind==='success'?[[880,0],[1320,.16]]:[[330,0],[262,.22]];
@@ -318,15 +333,23 @@
       return {ok:true,label:`Release ${$('releaseTime').value} — আর ${Math.ceil(delay/60000)} মিনিট`};
     }catch(e){return {ok:false,label:e.message};}
   }
+  function policyNote(){
+    if(cfg.policyReview)return 'আগের version-এ "শুধু একই বা পাশের সারি" আর "flexible" দুটোই চালু ছিল। একটি নীতি বেছে নিন; তার আগে Run/Arm হবে না।';
+    const p=cfg.seatPolicy,one=cfg.count===1;
+    if(p==='strict')return one?'১ সিটে কড়া আর স্বাভাবিক একই: আগে জোড়া-পাশের সিট, তারপর ধারের, শেষে মাঝের।':'শুধু একই বা পাশের সারি। দূরের সারির সিট নেবে না; না পেলে Auto Retry।';
+    if(p==='flexible')return one?'সামনের ও পেছনের সারি পুরো বাদ; জোড়া-পাশ → ধার → মাঝ।':'জোড়া অবশ্যই (২/৩ সিট)। সামনের/পেছনের সারি শুধু পাশাপাশি জোড়া হলে। ৪ সিটে জোড়া না থাকলে একই বগির সবচেয়ে ভালো আলাদা ৪টি।';
+    return one?'আগে জোড়া-পাশের সিট, তারপর ৩-সিটের ধারের, শেষে মাঝের।':'আগে একই বা পাশের সারি; না পেলে একটা পাশাপাশি জোড়া আর বাকি সিট একই বগির যেকোনো জায়গায়।';
+  }
   function checklist(){
     const block=attempt(()=>adapter.blocker()),rel=releaseCheck(),login=attempt(loggedIn);
     return [
       {state:cfg.trip?'ok':'bad',label:cfg.trip?(cfg.template?'Journey আর search route চেনা গেছে':'Journey চেনা গেছে; fresh Search হবে সাইটের সাধারণ route-এ'):'সাইটে একবার সাধারণ Search দিন',required:true},
+      ...(cfg.policyReview?[{state:'bad',label:'সিটের নীতি একবার বেছে নিন (আগের দুটো সারি-option একসাথে চালু ছিল)',required:true}]:[]),
       {state:/^\d{3,5}$/.test(cfg.trainId)||(slotMode()&&A.timeSlot(cfg.timeSlot))?'ok':'bad',label:cfg.trainId?`ট্রেন ${cfg.trainId} বাছা হয়েছে`:A.timeSlot(cfg.timeSlot)?`Auto · ${A.timeSlot(cfg.timeSlot).label}`:'একটি ট্রেন অথবা ছাড়ার সময় বাছুন',required:true},
       {state:rel.ok?'ok':'bad',label:rel.label,required:true},
       {state:block?'bad':'ok',label:block?block.message:'সাইটে login, notice বা verification-এর বাধা নেই',required:true},
       {state:login?'ok':'unk',label:login?'Login দেখা যাচ্ছে':'Login নিশ্চিত করা যায়নি; নিজে একবার দেখে নিন'},
-      {state:'info',label:(retryEnabled()?`Auto Retry চালু: প্রতি চেষ্টার পরে ${cfg.retryEvery} সেকেন্ড বিরতি, ${!slotMode()&&cfg.retryLimit?`সর্বোচ্চ ${cfg.retryLimit} মিনিট`:'Stop না চাপা পর্যন্ত'}`:'Auto Retry বন্ধ: একবারই চেষ্টা হবে')},
+      {state:'info',label:(retryEnabled()?`Auto Retry চালু: প্রতি চেষ্টার পরে কমপক্ষে ${cfg.retryEvery} সেকেন্ড বিরতি (সাইট ধীর হলে ১৫ সেকেন্ড পর্যন্ত), সর্বোচ্চ ${cfg.retryLimit} মিনিট`:'Auto Retry বন্ধ: একবারই চেষ্টা হবে')},
       clockItem(),
       {state:'info',label:'Tab সামনে রাখুন, PC sleep/lock বন্ধ রাখুন'}
     ];
@@ -339,12 +362,14 @@
     options($('minCount'),cfg.count===1?[['1','১টি সিটই লাগবে']]:Array.from({length:cfg.count-1},(_,i)=>{const n=i+2;return [String(n),n===cfg.count?`সব ${cfg.count}টিই লাগবে`:`কমপক্ষে ${n}টি পেলেও চলবে`];}),cfg.minCount);
     $('count').value=String(cfg.count);$('mode').value=cfg.mode;$('minRow').hidden=cfg.count<=2; // 1 or 2 seats: there is nothing lower to choose
     for(const b of shadow.querySelectorAll('#seatPicker button'))b.setAttribute('aria-pressed',String(Number(b.dataset.n)===cfg.count));$('advance').checked=!!cfg.advance;
-    $('includeExtra').checked=cfg.includeExtra;$('autoRetry').checked=retryEnabled();$('sound').checked=cfg.sound;$('autoAgree').checked=cfg.autoAgree;$('strictRows').checked=cfg.strictRows;$('agreeNote').hidden=!cfg.autoAgree;
-    $('retryEvery').value=String(cfg.retryEvery);$('retryLimit').value=String(cfg.retryLimit);$('flexSeats').checked=cfg.flexSeats;$('retryOpts').hidden=!retryEnabled();$('retryLimitLabel').hidden=slotMode();
+    $('includeExtra').checked=cfg.includeExtra;$('autoRetry').checked=retryEnabled();$('sound').checked=cfg.sound;$('autoAgree').checked=cfg.autoAgree;$('agreeNote').hidden=!cfg.autoAgree;
+    options($('seatPolicy'),[...(cfg.policyReview?[['','— বেছে নিন —']]:[]),['normal','স্বাভাবিক (default)'],['strict','কড়া · শুধু একই বা পাশের সারি'],['flexible','নমনীয় · সিট পাওয়ার সম্ভাবনা বেশি']],cfg.seatPolicy||'');
+    $('policyNote').textContent=policyNote();$('policyNote').classList.toggle('error',!!cfg.policyReview);
+    $('retryEvery').value=String(cfg.retryEvery);$('retryLimit').value=String(cfg.retryLimit);$('retryOpts').hidden=!retryEnabled();$('retryLimitLabel').hidden=false;
     $('slotBox').hidden=!slotMode();$('backupBox').hidden=slotMode();
     for(const b of shadow.querySelectorAll('[data-slot]'))b.setAttribute('aria-pressed',String(b.dataset.slot===cfg.timeSlot));
     // All selected seats are always in one coach; only the count can be lowered, and only if the user allows it.
-    $('retryNote').textContent=cfg.count===1?'লক্ষ্য: ১টি available সিট। ভালো সাধারণ সারি আগে; অন্য কোনো সিট না থাকলে end/gap সারিও নেওয়া যাবে।':cfg.minCount<cfg.count?`সব সিট সবসময় একই বগিতে${cfg.strictRows?' কাছাকাছি সারিতে':''}, কখনো দুই বগিতে ভাগ হয় না। ${cfg.count}টি একসাথে না পেলে একই বগিতে কমপক্ষে ${cfg.minCount}টি নিয়ে Continue দেবে।`:`লক্ষ্য: ${cfg.count}টি সিটই, সবগুলো একই বগিতে${cfg.strictRows?' কাছাকাছি সারিতে':''}, পাশাপাশি জোড়াসহ${cfg.strictRows?'':' (আগে কাছাকাছি সারি, না পেলে বাকি সিট বগির যেকোনো জায়গায়)'}। কম নেবে না${retryEnabled()?'; না পাওয়া পর্যন্ত Auto Retry খুঁজবে।':'।'}`;
+    $('retryNote').textContent=cfg.count===1?'লক্ষ্য: ১টি available সিট। ভালো সাধারণ সারি আগে; অন্য কোনো সিট না থাকলে end/gap সারিও নেওয়া যাবে।':cfg.minCount<cfg.count?`সব সিট সবসময় একই বগিতে${cfg.seatPolicy==='strict'?' কাছাকাছি সারিতে':''}, কখনো দুই বগিতে ভাগ হয় না। ${cfg.count}টি একসাথে না পেলে একই বগিতে কমপক্ষে ${cfg.minCount}টি নিয়ে Continue দেবে।`:`লক্ষ্য: ${cfg.count}টি সিটই, সবগুলো একই বগিতে${cfg.seatPolicy==='strict'?' কাছাকাছি সারিতে':''}, ${cfg.seatPolicy==='flexible'?'জোড়া থাকলে জোড়াসহ':'পাশাপাশি জোড়াসহ'}${cfg.seatPolicy==='strict'?'':' (আগে কাছাকাছি সারি, না পেলে বাকি সিট বগির যেকোনো জায়গায়)'}। কম নেবে না${retryEnabled()?`; Auto Retry সর্বোচ্চ ${cfg.retryLimit} মিনিট খুঁজবে।`:'।'}`;
     $('bookingSetup').hidden=atCheckout();$('checkoutCard').hidden=!atCheckout();$('actionbar').hidden=atCheckout();
     if(atCheckout()){const c=checkoutState();$('checkoutTitle').textContent=c.title;$('checkoutSeats').textContent=c.message;}
     const locked=busy||pending||finishing;
@@ -352,8 +377,7 @@
     for(const e of shadow.querySelectorAll('input,select,[data-slot],#seatPicker button,#run,#arm,#read,#preview,#reset'))e.disabled=locked||isBlocked;
     $('autoAgree').disabled=locked; // must stay usable while the disclaimer itself is the blocker
     $('autoRetry').disabled=locked||isBlocked||slotMode();
-    $('strictRows').disabled=locked||isBlocked||cfg.count===1;$('flexSeats').disabled=locked||isBlocked;
-    $('stop').disabled=$('miniStop').disabled=!(busy||pending);
+    $('stop').disabled=$('miniStop').disabled=!(busy||pending);updateChip();
     const selected=(attempt(()=>adapter.selectedAnywhere())||[]).length;
     const miniAction=$('miniAction');miniAction.hidden=atCheckout();$('miniStop').hidden=atCheckout();
     if(locked){miniAction.textContent=paused?'Paused':busy?'Running':'Wait';miniAction.dataset.action='none';miniAction.disabled=true;}
@@ -362,7 +386,7 @@
     $('mode').disabled=true;$('advance').disabled=true;
     $('backupCount').textContent=cfg.backups.length?`· ${cfg.backups.length}টি`:'';
     $('coachPrefInfo').textContent=cfg.coachFirst||cfg.coachSkip?'· চালু':'';
-    $('advancedState').textContent=[!slotMode()&&cfg.backups.length?`Backup ${cfg.backups.length}`:'',retryEnabled()?'Retry ON':'Retry OFF',cfg.flexSeats?'Flexible ON':'',cfg.includeExtra?'XTR ON':'',cfg.coachFirst||cfg.coachSkip?'Coach ✓':'',cfg.autoAgree?'Agree ON':'',cfg.strictRows?'সারি: কড়া':''].filter(Boolean).join(' · ');
+    $('advancedState').textContent=[!slotMode()&&cfg.backups.length?`Backup ${cfg.backups.length}`:'',retryEnabled()?`Retry ${cfg.retryLimit}′`:'Retry OFF',cfg.includeExtra?'XTR ON':'',cfg.coachFirst||cfg.coachSkip?'Coach ✓':'',cfg.autoAgree?'Agree ON':''].filter(Boolean).join(' · ');
     if(shadow.activeElement!==$('coachFirst'))$('coachFirst').value=cfg.coachFirst;if(shadow.activeElement!==$('coachSkip'))$('coachSkip').value=cfg.coachSkip;
     if($('armBox').open&&!locked){const items=checklist();
       $('checklist').replaceChildren(...items.map(i=>{const li=document.createElement('li');li.className=i.state;const span=document.createElement('span');span.textContent=i.label;li.append(span);return li;}));
@@ -431,10 +455,12 @@
     const date=A.dateISO($('date').value);if(!date)throw new Error('যাত্রার তারিখ দিন।');
     cfg.trip={...cfg.trip,date,className:$('className').value};cfg.count=C.quantity($('count').value);cfg.mode=cfg.count===1?'solo':'family';cfg.minCount=C.seatRange(cfg.count,$('minCount').value,cfg.mode).minimum;cfg.advance=true;cfg.coach=$('coach').value||'auto';cfg.includeExtra=$('includeExtra').checked===true;
     if(slotMode()?!A.timeSlot(cfg.timeSlot):!/^\d{3,5}$/.test(cfg.trainId))throw new Error('একটি ট্রেন অথবা নিচের চারটি ছাড়ার সময়ের একটি বেছে নিন।');
+    if(cfg.policyReview||!C.seatPolicy(cfg.seatPolicy))throw new Error('সিটের নীতি একবার বেছে নিন: আগের version-এ "শুধু একই বা পাশের সারি" আর "flexible" দুটোই চালু ছিল, যা একসাথে চলে না।');
+    const flags=C.policyFlags(cfg.seatPolicy);
     const backups=cfg.backups.filter(b=>!(b.trainId===cfg.trainId&&b.className===cfg.trip.className));
-    return {trip:{...cfg.trip},trainId:cfg.trainId,timeSlot:slotMode()?cfg.timeSlot:null,className:cfg.trip.className,backups:slotMode()?[]:backups,coachFirst:cfg.coachFirst,coachSkip:cfg.coachSkip,count:cfg.count,minCount:cfg.minCount,mode:cfg.mode,coach:cfg.coach,includeExtra:cfg.includeExtra,strictRows:cfg.strictRows,advance:cfg.advance,
-      flexSeats:cfg.flexSeats,
-      retry:retryEnabled()?{attempt:1,startedAt:0,every:cfg.retryEvery*1000,limit:slotMode()?0:cfg.retryLimit*60000}:null};
+    return {trip:{...cfg.trip},trainId:cfg.trainId,timeSlot:slotMode()?cfg.timeSlot:null,className:cfg.trip.className,backups:slotMode()?[]:backups,coachFirst:cfg.coachFirst,coachSkip:cfg.coachSkip,count:cfg.count,minCount:cfg.minCount,mode:cfg.mode,coach:cfg.coach,includeExtra:cfg.includeExtra,advance:cfg.advance,
+      seatPolicy:flags.seatPolicy,strictRows:flags.strictRows,flexSeats:flags.flexSeats,
+      retry:retryEnabled()?{attempt:1,startedAt:0,every:cfg.retryEvery*1000,limit:cfg.retryLimit*60000,delay:cfg.retryEvery*1000}:null};
   }
   function check(runEpoch){if(runEpoch!==epoch||!busy)throw new Error('Stopped.');if(document.visibilityState==='hidden')throw Object.assign(new Error('Tab আড়ালে গেছে। আবার Run দেওয়ার আগে সাইটের সিট দেখুন।'),{code:'hidden'});
     if(deadline&&Date.now()>deadline)throw Object.assign(new Error('Run timeout. সাইটের অবস্থা দেখে নিজে পরের ধাপ নিন।'),{code:'not_ready'});}
@@ -445,8 +471,7 @@
   function timingLine(r,boot=bootMs){
     // Page load counts only when the run itself opened this page (Arm or an Auto Retry search).
     const snap=r?attempt(()=>r.snapshot()):null,p=snap&&globalThis.RRTiming?.phases?attempt(()=>globalThis.RRTiming.phases(snap,snap.environment?.page_loaded_by_run?boot:null)):null;if(!p)return '';
-    const parts=p.items.map(i=>`${phaseLabel[i.key]} ${sec(i.ms)}${i.key==='coach'&&p.coach_switches?` (${p.coach_switches}টি বগি বদল)`:''}${i.key==='coach'&&p.watch_ms?` (নজর ${sec(p.watch_ms)} সহ)`:''}`);
-    if(p.watch_ms&&!p.items.some(i=>i.key==='coach'))parts.push(`নজর ${sec(p.watch_ms)}`);
+    const parts=p.items.map(i=>`${phaseLabel[i.key]} ${sec(i.ms)}${i.key==='coach'&&p.coach_switches?` (${p.coach_switches}টি বগি বদল)`:''}`);
     return `\nসময়: ${p.boot_ms!==null?`পেজ লোড ${sec(p.boot_ms)} · `:''}${parts.length?parts.join(' · ')+' · ':''}মোট ${sec(p.total_ms)}${p.choices_checked>1?` · ${p.choices_checked}টি ${slotMode()?'ট্রেন':'পছন্দ'} দেখা হয়েছে`:''}`;
   }
   const retrySummary=r=>r&&r.attempt>1?`\nAuto Retry: ${r.attempt}টি চেষ্টা, ${Math.max(1,Math.round((Date.now()-r.startedAt)/1000))} সেকেন্ডে।`:'';
@@ -527,23 +552,31 @@
       const selected=attempt(()=>adapter.selectedAnywhere());
       const blocked=attempt(()=>adapter.blocker());
       if(Array.isArray(selected)&&!selected.length&&!blocked){
-        if(r.limit&&Date.now()-r.startedAt+r.every>r.limit){finish(`${e.message}\nAuto Retry-এর সময়সীমা (${Math.round(r.limit/60000)} মিনিট) শেষ।`,true);return;}
-        await scheduleRetry(plan,e,runEpoch);return;
+        const delay=C.retryDelay(r.every,r.delay,slowAttempt(e));
+        if(Date.now()-r.startedAt+delay>r.limit){finish(`${e.message}\nAuto Retry-এর সময়সীমা (${Math.round(r.limit/60000)} মিনিট) শেষ।`,true);return;}
+        await scheduleRetry(plan,e,runEpoch,delay,delay);return;
       }
     }
     // A sent seat click the site never confirmed, or refused while other seats are held, is the user's step (amber).
     finish(e.message,true,false,['ack_unknown','seat_refused'].includes(e.code)?'needs_user':null);
   }
-  async function scheduleRetry(plan,e,runEpoch,delay=plan.retry.every){
-    if(recorder){recorder.mark('attempt_ended',{outcome:'retry',code:e.code||null});await saveTiming(token,recorder);}
+  /* Was this attempt slow on the site's side? (page load, train list, busy seat request) → C.retryDelay grows the pause. */
+  function slowAttempt(e){
+    const snap=recorder?attempt(()=>recorder.snapshot()):null;
+    const p=snap&&globalThis.RRTiming?.phases?attempt(()=>globalThis.RRTiming.phases(snap,snap.environment?.page_loaded_by_run?bootMs:null)):null;
+    return C.attemptSlow({code:e?.code,bootMs:p?.boot_ms??null,trainMs:p?.items.find(i=>i.key==='train')?.ms??null,totalMs:p?.total_ms??null});
+  }
+  async function scheduleRetry(plan,e,runEpoch,delay=plan.retry.delay||plan.retry.every,adaptive=null){
+    if(recorder){recorder.mark('attempt_ended',{outcome:'retry',code:e.code||null,...(adaptive!==null?{delay_ms:adaptive}:{})});await saveTiming(token,recorder);}
     if(runEpoch!==epoch||!busy)return;
-    const r=plan.retry,next={...plan,refreshAtStart:true,retry:{...r,attempt:r.attempt+1}};
+    const r=plan.retry,next={...plan,refreshAtStart:true,retry:{...r,attempt:r.attempt+1,delay:adaptive??r.delay??r.every}};
     activeRetry=r;retryPlan=plan;const at=Date.now()+delay;
     // The expanded panel keeps the whole reason (every train/choice line); the mini bar names what is being looked for.
     const reason=String(e.message||'').trim().slice(0,700);
     const looking=`${plan.trainId?`ট্রেন ${plan.trainId}`:A.timeSlot(plan.timeSlot)?.label||'Auto'} · ${plan.className} · ${plan.count}টি`;
     const took=timingLine(recorder).replace('\nসময়:','\nএই চেষ্টার সময়:');
-    info(`${reason}${took}\nএকটু পরে fresh Search করে আবার খুঁজবে। থামাতে Stop বা Esc চাপুন।`,false,'retry_wait');
+    const slower=adaptive!==null&&adaptive>r.every?`\nসাইট ধীর, তাই বিরতি ${Math.round(adaptive/100)/10} সেকেন্ড (আপনার বাছা ${r.every/1000} সেকেন্ডের বেশি, সর্বোচ্চ ১৫)।`:'';
+    info(`${reason}${took}${slower}\nএকটু পরে fresh Search করে আবার খুঁজবে। থামাতে Stop বা Esc চাপুন।`,false,'retry_wait');
     const tick=()=>{if(runEpoch!==epoch)return;const left=Math.max(0,at-Date.now());
       showRetry(r,` · পরের চেষ্টা ${Math.ceil(left/1000)}s`);$('miniText').textContent=`↻ #${r.attempt} · ${Math.ceil(left/1000)}s · ${looking}`;
       if(left<=0){retryTimer=null;retryPlan=null;execute(next,runEpoch).catch(err=>onRunError(err,next,runEpoch));return;}
@@ -568,7 +601,7 @@
   async function resumeRetry(){
     const p=paused;if(!p||finishing)return;paused=null;
     const r=p.plan.retry;
-    if(r.limit&&Date.now()-r.startedAt>=r.limit){await finish(`Auto Retry-এর সময়সীমা (${Math.round(r.limit/60000)} মিনিট) tab আড়ালে থাকার সময় শেষ হয়েছে। দরকার হলে আবার Run দিন।`,true);return;}
+    if(Date.now()-r.startedAt>=r.limit){await finish(`Auto Retry-এর সময়সীমা (${Math.round(r.limit/60000)} মিনিট) tab আড়ালে থাকার সময় শেষ হয়েছে। দরকার হলে আবার Run দিন।`,true);return;}
     const runEpoch=++epoch,newToken=crypto.randomUUID();
     info('Tab-এ ফিরেছেন। Auto Retry আবার শুরু হচ্ছে…',false,'retry_wait');render();
     const result=await send({type:'acquire',token:newToken}).catch(()=>null);
@@ -578,9 +611,11 @@
   }
   async function execute(plan,runEpoch){
     const count=C.quantity(plan.count);plan={...plan,count,mode:count===1?'solo':'family',advance:true};
+    // A plan from v0.9.x (navigation in flight across an update) may carry limit 0 (unlimited): bound it like every v1.0 plan.
+    if(plan.retry&&!(plan.retry.limit>0))plan.retry={...plan.retry,limit:C.RETRY_DEFAULT_MIN*60000};
     activeRetry=plan.retry||null;showRetry(plan.retry);
     if(runEpoch!==epoch||!busy)throw new Error('Stopped.');deadline=0;check(runEpoch);
-    if(plan.retry?.limit&&Date.now()-plan.retry.startedAt>=plan.retry.limit)throw Object.assign(new Error('Auto Retry-এর সময়সীমা শেষ। কোনো নতুন সিট click করা হয়নি।'),{code:'retry_expired'});
+    if(plan.retry&&Date.now()-plan.retry.startedAt>=plan.retry.limit)throw Object.assign(new Error('Auto Retry-এর সময়সীমা শেষ। কোনো নতুন সিট click করা হয়নি।'),{code:'retry_expired'});
     deadline=Date.now()+90000;collapsed(true);clearPreview();
     const b=adapter.blocker();if(b)throw new Error(b.message);
     if(adapter.selectedAnywhere().length)throw new Error('সিট আগে থেকেই selected আছে। সেগুলো নিয়ে সাইটে Continue করুন।');
@@ -589,7 +624,7 @@
       const r=await send({type:'navigate',token,target,plan:{...plan,refreshAtStart:false}});check(runEpoch);if(!r?.ok)throw new Error(r?.reason||'Search navigation could not be prepared.');
       if(recorder){await saveTiming(token,recorder);check(runEpoch);}
       await send({type:'run_status_save',status:{message:'Search page load হচ্ছে; তারপর একই Run resume হবে।',error:false,phase:'train_search',outcome:'running',finishedAt:null}}).catch(()=>{});check(runEpoch);
-      if(plan.retry?.limit&&Date.now()-plan.retry.startedAt>=plan.retry.limit)throw new Error('Auto Retry-এর সময়সীমা শেষ। Search পাঠানো হয়নি।');
+      if(plan.retry&&Date.now()-plan.retry.startedAt>=plan.retry.limit)throw new Error('Auto Retry-এর সময়সীমা শেষ। Search পাঠানো হয়নি।');
       navigating=true;if(target===loc.href)loc.reload();else loc.assign(target);return;
     }
     recorder=makeRecorder(plan);revision=0;recorder?.mark('execute_entered',{attempt:plan.retry?.attempt||1});
@@ -607,7 +642,7 @@
       select:async(e,value)=>{check(runEpoch);if(!adapter.visible(e)||e.disabled)throw new Error('Coach dropdown is not ready.');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(e,value);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}
     });
     const result=await engine.run(plan);if(runEpoch!==epoch)return;
-    await finish(`সিট নির্বাচিত: ${result.targetCount}/${result.requestedCount}${result.reduced?' (আপনার অনুমোদিত fallback)':''}\n${result.timeSlot?`Auto ${A.timeSlot(result.timeSlot).label}: `:result.targetIndex?`${['','২য়','৩য়'][result.targetIndex]} পছন্দ: `:''}${result.trainName||`ট্রেন ${result.trainId}`} · ${result.className}\n${result.seats.join(', ')} — বগি ${result.coach}${result.pair.length?`\nপাশাপাশি জোড়া: ${result.pair.join(' + ')}`:''}${result.spread?'\nপাশাপাশি জোড়া ছিল না; flexible option অনুযায়ী একই বগির আলাদা ৪টি সিট।':result.relaxed?'\nকাছাকাছি সারিতে পুরো group ছিল না, তাই জোড়ার বাকি সিট একই বগির অন্য সারিতে।':''}\n${result.continued?'Continue Purchase একবার পাঠানো হয়েছে; checkout page এখনো নিশ্চিত নয়।':'সাইটে Continue Purchase চাপুন।'} OTP / passenger information / payment সাইটে সম্পূর্ণ করুন।`);
+    await finish(`সিট নির্বাচিত: ${result.targetCount}/${result.requestedCount}${result.reduced?' (আপনার অনুমোদিত fallback)':''}\n${result.timeSlot?`Auto ${A.timeSlot(result.timeSlot).label}: `:result.targetIndex?`${['','২য়','৩য়'][result.targetIndex]} পছন্দ: `:''}${result.trainName||`ট্রেন ${result.trainId}`} · ${result.className}\n${(lastExplanation=C.explainSeats(result,plan.seatPolicy)).join('\n')}\n${result.continued?'Continue Purchase একবার পাঠানো হয়েছে; checkout page এখনো নিশ্চিত নয়।':'সাইটে Continue Purchase চাপুন।'} OTP / passenger information / payment সাইটে সম্পূর্ণ করুন।`);
   }
   async function start(scheduled){
     if(retired||busy||pending||finishing)return;let plan,target;
@@ -616,7 +651,7 @@
       if(scheduled){A.safeSearchURL(loc.origin,plan.trip,cfg.template);plan.refreshAtStart=true;target=C.dhakaTime($('releaseDate').value,$('releaseTime').value);const delay=target-serverNow();if(delay<=0||delay>7200000)throw new Error('Release সময় এখন থেকে ২ ঘণ্টার মধ্যে দিন।');}
     }catch(e){info(e.message,true);return;}
     unlockAudio();clearTimeout(titleTimer);if(titleBase!==null){document.title=titleBase;}
-    lastRunResult=null;continueSent=false;currentPhase=scheduled?'armed':'train_search';pending=true;const runEpoch=++epoch,newToken=crypto.randomUUID();render();
+    lastRunResult=null;lastExplanation=null;continueSent=false;currentPhase=scheduled?'armed':'train_search';pending=true;const runEpoch=++epoch,newToken=crypto.randomUUID();render();
     await send({type:'run_status_clear'}).catch(()=>{});if(runEpoch!==epoch)return;
     const result=await send({type:'acquire',token:newToken}).catch(()=>null);
     if(runEpoch!==epoch){if(result?.ok)await send({type:'release',token:newToken}).catch(()=>{});return;}pending=false;
@@ -637,7 +672,7 @@
       const seconds=Math.ceil((target-now)/1000);$('clock').textContent=`${String(Math.floor(seconds/3600)).padStart(2,'0')}:${String(Math.floor(seconds/60)%60).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;timer=setTimeout(tick,Math.min(200,Math.max(10,target-now)));
     };info('Armed: নির্ধারিত বাংলাদেশ সময়ে (সাইটের ঘড়িতে) একবার fresh Search করে চালাবে। এই tab সামনে রাখুন।',false,'armed');tick();
   }
-  $('collapse').onclick=()=>collapsed(true);$('expand').onclick=()=>collapsed(false);$('stop').onclick=$('miniStop').onclick=()=>finish('Stopped. Selected সিট থাকলে সাইটে দেখে পরের ধাপ নিন।',false,true);
+  $('collapse').onclick=()=>collapsed(true);$('expand').onclick=()=>collapsed(false);$('stop').onclick=$('miniStop').onclick=$('chipStop').onclick=()=>finish('Stopped. Selected সিট থাকলে সাইটে দেখে পরের ধাপ নিন।',false,true);
   $('miniAction').onclick=()=>{$('miniAction').dataset.action==='inspect'?collapsed(false):$('miniAction').dataset.action==='run'&&start(false);};
   $('run').onclick=()=>start(false);$('arm').onclick=()=>start(true);$('read').onclick=()=>{lastOptions='';scan();};
   for(const b of shadow.querySelectorAll('#seatPicker button'))b.onclick=()=>{if(b.disabled)return;$('count').value=b.dataset.n;$('count').onchange();};
@@ -646,8 +681,7 @@
     cfg.minCount=id==='count'&&cfg.count!==before?cfg.count:Math.min(cfg.count,cfg.minCount);cfg.mode=cfg.count===1?'solo':'family';clearPreview();render();persist().catch(()=>{});};
   $('includeExtra').onchange=()=>{cfg.includeExtra=$('includeExtra').checked;clearPreview();render();persist().catch(()=>{});};
   $('autoRetry').onchange=()=>{cfg.autoRetry=$('autoRetry').checked;render();persist().catch(()=>{});};
-  $('flexSeats').onchange=()=>{cfg.flexSeats=$('flexSeats').checked;clearPreview();render();persist().catch(()=>{});};
-  $('strictRows').onchange=()=>{cfg.strictRows=$('strictRows').checked;clearPreview();render();persist().catch(()=>{});};
+  $('seatPolicy').onchange=()=>{const v=C.seatPolicy($('seatPolicy').value);if(!v){render();return;}cfg.seatPolicy=v;cfg.policyReview=false;clearPreview();render();persist().catch(()=>{});};
   for(const id of ['backup1','backup2'])$(id).onchange=()=>{
     const picks=[$('backup1').value,$('backup2').value].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).map(v=>{const [trainId,className]=v.split('|');return {trainId,className};});
     cfg.backups=picks.slice(0,2);render();persist().catch(()=>{});};
@@ -697,6 +731,90 @@
     else if(m.command==='stop-run'&&(busy||pending))finish('Stopped (keyboard shortcut)। Selected সিট থাকলে সাইটে দেখে পরের ধাপ নিন।',false,true);
   });
   document.addEventListener('click',e=>{const button=e.target.closest?.('button.book-now-btn');if(!button)return;for(const t of adapter.trains())if(t.card.contains(button))for(const label of t.card.querySelectorAll('span.seat-class-name')){const name=A.norm(label.textContent),section=attempt(()=>adapter.classSection(t.id,name));if(section?.button===button)openClasses.set(t.id,name);}},true);
+  /* ---- v1.0 native side panel bridge (docs/05_Schema.md §3) ----
+     The side panel is a second VIEW of this one controller. It receives a snapshot of the panel (texts, control values,
+     disabled/hidden states) and sends allow-listed actions that press these same controls, so every check, disabled
+     state and safety rule is exactly the classic panel's. Only this extension's sidepanel.html may connect. */
+  const CONTROL_IDS=['date','className','train','coach','minCount','seatPolicy','includeExtra','autoRetry','sound','autoAgree','retryEvery','retryLimit','backup1','backup2','coachFirst','coachSkip','releaseDate','releaseTime'];
+  const BUTTON_IDS=['run','stop','arm','read','preview','diagnostics','timing','reset'];
+  const TEXT_IDS=['phase','status','retryInfo','trip','pageState','preflight','advancedState','retryNote','policyNote','backupCount','coachPrefInfo','clock','keysNote','slotNote','checkoutTitle','checkoutSeats'];
+  const HIDE_IDS=['bookingSetup','checkoutCard','actionbar','minRow','slotBox','backupBox','retryOpts','retryLimitLabel','agreeNote','retryInfo'];
+  function applyView(){
+    const side=uiMode==='side'&&(!!spPort||spExpected);
+    $('wrap').classList.toggle('sp',side);updateChip();
+  }
+  function updateChip(){
+    const chip=$('chip');if(!chip)return;
+    chip.dataset.tone=$('board').dataset.tone||'idle';
+    const first=($('status').textContent||'').split('\n')[0];
+    $('chipText').textContent=`${$('phase').textContent}${first?` · ${first}`:''}`;
+    $('chipStop').hidden=!(busy||pending)||retired;
+    pushState(false); // coalesced; also driven by the shadow-root MutationObserver below
+  }
+  function viewState(){
+    const controls={};
+    for(const id of CONTROL_IDS){const e=$(id);if(!e)continue;const c={disabled:!!e.disabled};
+      if(e.type==='checkbox')c.checked=!!e.checked;else c.value=String(e.value??'');
+      if(e.tagName==='SELECT')c.options=[...e.options].map(o=>[o.value,o.textContent]);
+      controls[id]=c;}
+    for(const id of BUTTON_IDS){const e=$(id);controls[id]={disabled:!!e.disabled,label:e.textContent};}
+    const texts={},hidden={};for(const id of TEXT_IDS)texts[id]=$(id)?.textContent||'';for(const id of HIDE_IDS)hidden[id]=!!$(id)?.hidden;
+    const seatButton=shadow.querySelector('#seatPicker button'),slotButton=shadow.querySelector('[data-slot]');
+    return {version:VERSION,retired,mode:uiMode,busy:busy||pending,atCheckout:atCheckout(),tone:$('board').dataset.tone||'idle',
+      statusError:$('status').classList.contains('error'),explanation:lastExplanation,controls,texts,hidden,
+      pressed:{count:cfg.count,slot:cfg.timeSlot||''},seatsDisabled:!!seatButton?.disabled,slotsDisabled:!!slotButton?.disabled,
+      slots:A.TIME_SLOTS.map(s=>[s.id,s.label]),checklist:[...$('checklist').children].map(li=>({state:li.className,label:li.textContent})),
+      armOpen:!!$('armBox').open,sound:!!cfg.sound};
+  }
+  function pushState(force){
+    if(!spPort)return;if(force)spLast='';
+    if(spStateTimer)return;
+    spStateTimer=setTimeout(()=>{spStateTimer=null;if(!spPort)return;
+      let state;try{state=viewState();}catch{return;}
+      const text=JSON.stringify(state);if(text===spLast)return;spLast=text;
+      try{spPort.postMessage({type:'state',v:1,state});}catch{spPort=null;applyView();}
+    },40);
+  }
+  function setMode(mode){if(mode!=='side'&&mode!=='floating')return;uiMode=mode;if(mode==='floating')collapsed(false);applyView();pushState(true);}
+  function onPanelMessage(port,m){
+    if(retired||port!==spPort||!m||typeof m!=='object')return;
+    if(m.type==='hello'){pushState(true);return;}
+    if(m.type==='mode'){setMode(m.value);return;}
+    if(m.type!=='act'||typeof m.id!=='string')return;
+    const {op,id}=m;
+    // A button's own handler, exactly as a click on it (handlers never read the event); disabled buttons do nothing.
+    const press=e=>{if(!e||e.disabled)return;if(typeof e.onclick==='function')e.onclick();else e.click();};
+    if(op==='click'){if(BUTTON_IDS.includes(id))press($(id));return;}
+    if(op==='press'){
+      const b=id==='count'?shadow.querySelector(`#seatPicker button[data-n="${Math.trunc(Number(m.value))}"]`):id==='slot'?[...shadow.querySelectorAll('[data-slot]')].find(x=>x.dataset.slot===String(m.value)):null;
+      press(b);return;}
+    if(op==='arm'){const box=$('armBox'),open=m.value===true;if(box.open!==open){box.open=open;box.dispatchEvent(new Event('toggle'));}return;}
+    if(op!=='set'||!CONTROL_IDS.includes(id))return;
+    const e=$(id);if(!e||e.disabled)return;
+    if(e.type==='checkbox'){if(typeof m.value!=='boolean')return;e.checked=m.value;e.dispatchEvent(new Event('change'));return;}
+    if(typeof m.value!=='string'&&typeof m.value!=='number')return;
+    const value=String(m.value).slice(0,120);
+    if(e.tagName==='SELECT'&&![...e.options].some(o=>o.value===value))return;
+    e.value=value;e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'));
+  }
+  try{
+    chrome.runtime.onConnect?.addListener(port=>{
+      if(port?.name!=='rar-sp-view')return;
+      let ok=false;try{ok=port.sender?.id===chrome.runtime.id&&String(port.sender.url||'').startsWith(chrome.runtime.getURL('sidepanel.html'));}catch{}
+      if(!ok||retired){try{port.disconnect();}catch{}return;}
+      if(spPort&&spPort!==port){try{spPort.disconnect();}catch{}} // the newer panel wins: never two controllers
+      spPort=port;spExpected=false;clearTimeout(spWait);applyView();
+      port.onMessage.addListener(m=>onPanelMessage(port,m));
+      port.onDisconnect.addListener(()=>{if(spPort===port){spPort=null;applyView();}});
+      pushState(true);
+    });
+    chrome.storage.onChanged?.addListener((changes,area)=>{if(area==='local'&&changes[UI_KEY])setMode(changes[UI_KEY].newValue?.mode==='floating'?'floating':'side');});
+  }catch{}
+  // Every visible change of the classic panel (texts, values, disabled/hidden) reaches the side panel, coalesced.
+  try{new MutationObserver(()=>pushState(false)).observe(shadow,{subtree:true,childList:true,characterData:true,attributes:true});}catch{}
+  // A panel that the worker reported open but that does not reconnect within 4 s (closed meanwhile): classic panel back.
+  if(spExpected)spWait=setTimeout(()=>{if(!spPort){spExpected=false;applyView();}},4000);
+  applyView();
   /* Bounded refresh: while one is pending, further page changes only mark the panel dirty. The site's live counters
      change the page several times a second, and a timer that restarted on every change could postpone the refresh
      for as long as they kept changing (new trains or classes would not appear). At most one scan per 250 ms. */

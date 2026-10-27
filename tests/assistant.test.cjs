@@ -29,7 +29,7 @@ test('the complete panel boots with automatic journey and train options, without
 test('compact panel exposes phase, sticky actions and explicit XTR scope at normal zoom',async()=>{
  const h=await harness(),html=h.document.querySelector('rar-rail-assist').shadowRoot.innerHTML;
  assert.ok(h.$('phase'));assert.ok(h.$('includeExtra'));assert.equal(h.$('includeExtra').checked,false);
- assert.ok(html.includes(`Pro · Smart family booking · ${require('../extension/manifest.json').version}`));assert.match(html,/actionbar/);assert.match(html,/position:sticky/);assert.match(html,/max-height:calc\(100dvh - 20px\)/);
+ {const m=require('../extension/manifest.json');assert.ok(html.includes(`Pro · Smart family booking · ${m.version_name||m.version}`));}assert.match(html,/actionbar/);assert.match(html,/position:sticky/);assert.match(html,/max-height:calc\(100dvh - 20px\)/);
  assert.equal(h.$('miniAction').textContent,'Run');assert.equal(h.$('miniAction').disabled,false);
  // Signal-lamp tones are static colours; no animation loop is added to the page.
  assert.match(html,/data-tone="go"\] \.phase/);assert.match(html,/data-tone="stop"\] \.phase/);assert.doesNotMatch(html,/@keyframes/);
