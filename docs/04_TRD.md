@@ -44,8 +44,8 @@ Every lifecycle API is feature-detected (`api.sidePanel?.open`, `?.close`, `?.se
   is added to the allow-list.
 - `rar-sp` port (panel → background): accepted only when `port.sender.id === runtime.id` and `port.sender.url` is this
   extension's `sidepanel.html`; first message `{type:'bind', tabId:int}`.
-- `rar-sp-view` port (panel → page): the content script accepts it only when `sender.id === runtime.id`, there is no
-  `sender.tab`, and `sender.url` starts with `runtime.getURL('sidepanel.html')`. Newer port replaces older.
+- `rar-sp-view` port (panel → page): the content script accepts it only when `sender.id === runtime.id` and `sender.url` starts
+  with `runtime.getURL('sidepanel.html')` (a content script's sender URL is always the web page, never this one). Newer port replaces older.
 - Actions are allow-listed by control id and op; values are type-checked and length-limited; a disabled control ignores
   them. No eval, no HTML from messages (`textContent` only).
 - No credentials, personal data or diagnostics leave the page through the bridge: the state carries only panel texts and

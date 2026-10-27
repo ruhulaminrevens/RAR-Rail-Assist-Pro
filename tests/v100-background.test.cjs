@@ -43,7 +43,7 @@ test('tab updates: railway URLs enable the panel for that tab only; leaving the 
 });
 test('registry: only this extension\'s sidepanel.html may register; sp_status follows connect and disconnect',async()=>{
  const s=setup();
- for(const sender of [{id:'other',url:EXT+'sidepanel.html'},{id:'rarid',url:EXT+'sidepanel.html',tab:{id:4}},{id:'rarid',url:EXT+'evil.html'}]){
+ for(const sender of [{id:'other',url:EXT+'sidepanel.html'},{id:'rarid',url:'https://eticket.railway.gov.bd/booking/train/search',tab:{id:4}},{id:'rarid',url:EXT+'evil.html'}]){
   const p=port('rar-sp',sender);s.connect(p);assert.equal(p.disconnected,true,JSON.stringify(sender));}
  assert.deepEqual(await s.ask('sp_status'),{ok:true,open:false});
  const a=port('rar-sp',{id:'rarid',url:EXT+'sidepanel.html'});s.connect(a);a.deliver({type:'bind',tabId:4});await tick();

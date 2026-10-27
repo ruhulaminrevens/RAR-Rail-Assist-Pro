@@ -800,7 +800,7 @@
   try{
     chrome.runtime.onConnect?.addListener(port=>{
       if(port?.name!=='rar-sp-view')return;
-      let ok=false;try{ok=port.sender?.id===chrome.runtime.id&&!port.sender.tab&&String(port.sender.url||'').startsWith(chrome.runtime.getURL('sidepanel.html'));}catch{}
+      let ok=false;try{ok=port.sender?.id===chrome.runtime.id&&String(port.sender.url||'').startsWith(chrome.runtime.getURL('sidepanel.html'));}catch{}
       if(!ok||retired){try{port.disconnect();}catch{}return;}
       if(spPort&&spPort!==port){try{spPort.disconnect();}catch{}} // the newer panel wins: never two controllers
       spPort=port;spExpected=false;clearTimeout(spWait);applyView();

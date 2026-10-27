@@ -29,9 +29,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(node -p "require('./extension/manifest.json').version")
+          # Display version: version_name when present (e.g. 1.0.0-beta.1; manifest.version stays numeric for Chromium).
+          VERSION=$(node -p "const m=require('./extension/manifest.json');m.version_name||m.version")
           TAG="v${VERSION}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          # A version with a pre-release suffix (-beta.N) is published as a GitHub pre-release and never becomes "latest".
+          case "${VERSION}" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT";; *) echo "prerelease=false" >> "$GITHUB_OUTPUT";; esac
           if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "${TAG}" ]; then
             echo "::error::Tag ${GITHUB_REF_NAME} does not match manifest version ${TAG}"; exit 1
           fi
@@ -74,14 +77,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.plan.outputs.tag }}
           MODE: ${{ steps.plan.outputs.mode }}
+          PRERELEASE: ${{ steps.plan.outputs.prerelease }}
         run: |
           NOTES="docs/release-notes/${TAG}.md"
           if [ "${MODE}" = "update" ]; then
             gh release upload "${TAG}" dist/*.zip dist/SHA256SUMS.txt --clobber
             gh release edit "${TAG}" --notes-file "${NOTES}"
           else
-            gh release create "${TAG}" dist/*.zip dist/SHA256SUMS.txt \
-              --target "${GITHUB_SHA}" --title "RAR Rail Assist ${TAG}" \
-              --notes-file "${NOTES}" --latest
+            if [ "${PRERELEASE}" = "true" ]; then
+              gh release create "${TAG}" dist/*.zip dist/SHA256SUMS.txt \
+                --target "${GITHUB_SHA}" --title "RAR Rail Assist ${TAG} (beta)" \
+                --notes-file "${NOTES}" --prerelease --latest=false
+            else
+              gh release create "${TAG}" dist/*.zip dist/SHA256SUMS.txt \
+                --target "${GITHUB_SHA}" --title "RAR Rail Assist ${TAG}" \
+                --notes-file "${NOTES}" --latest
+            fi
           fi
-          echo "Direct link: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/RAR-Rail-Assist-Pro-extension.zip"
+          echo "Direct link: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/RAR-Rail-Assist-Pro-${TAG}-extension.zip"

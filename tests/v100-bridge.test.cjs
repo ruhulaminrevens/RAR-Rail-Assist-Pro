@@ -13,7 +13,7 @@ test('no side panel: the classic panel is shown and the chip is not',async()=>{
 });
 test('only this extension\'s sidepanel.html may connect; a valid panel switches the page to the status chip and gets the state',async()=>{
  const h=await harness();
- for(const sender of [{id:'other-extension',url:'chrome-extension://other-extension/sidepanel.html'},{id:'test-extension',url:'chrome-extension://test-extension/sidepanel.html',tab:{id:1}},{id:'test-extension',url:'chrome-extension://test-extension/x.html'}]){
+ for(const sender of [{id:'other-extension',url:'chrome-extension://other-extension/sidepanel.html'},{id:'test-extension',url:'https://eticket.railway.gov.bd/booking/train/search',tab:{id:1}},{id:'test-extension',url:'chrome-extension://test-extension/x.html'}]){
   const bad=h.connectPanel(sender);assert.equal(bad.disconnected,true,JSON.stringify(sender));assert.equal(sp(h),false);}
  const p=h.connectPanel();await flush(h);assert.equal(p.disconnected,false);assert.equal(sp(h),true);
  const s=p.last();assert.ok(s,'state sent');assert.equal(s.version,'1.0.0-beta.1');assert.equal(s.mode,'side');assert.equal(s.busy,false);

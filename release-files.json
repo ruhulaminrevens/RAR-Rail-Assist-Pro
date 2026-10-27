@@ -54,6 +54,10 @@
   "practice/demo.js",
   "practice/practice.css",
   "practice/practice.html",
+  "qa/mock-site.cjs",
+  "qa/README.md",
+  "qa/run.sh",
+  "qa/sidepanel-e2e.cjs",
   "README.md",
   "release-files.json",
   "scripts/benchmark.cjs",
@@ -94,6 +98,7 @@
   "tests/v100-background.test.cjs",
   "tests/v100-bridge.test.cjs",
   "tests/v100-core.test.cjs",
+  "tests/v100-layout-scale.test.cjs",
   "tests/v100-panel.test.cjs",
   "tests/v100-sidepanel.test.cjs",
   "VALIDATION.md"

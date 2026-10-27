@@ -29,7 +29,8 @@ setupSidePanel();
 api.runtime.onInstalled?.addListener(setupSidePanel);
 api.runtime.onStartup?.addListener(setupSidePanel);
 api.tabs.onUpdated?.addListener((tabId,info,tab)=>{if(info.url!==undefined||info.status==='loading')enablePanel(tabId,info.url||tab?.url);});
-const panelSender=sender=>{try{return sender?.id===api.runtime.id&&!sender.tab&&String(sender.url||'').startsWith(api.runtime.getURL(SP_PATH));}catch{return false;}};
+// This extension's own sidepanel.html (a content script's sender.url is the web page, never this extension URL).
+const panelSender=sender=>{try{return sender?.id===api.runtime.id&&String(sender.url||'').startsWith(api.runtime.getURL(SP_PATH));}catch{return false;}};
 api.runtime.onConnect?.addListener(port=>{
   if(port.name!=='rar-sp')return;
   if(!panelSender(port.sender)){try{port.disconnect();}catch{}return;}
