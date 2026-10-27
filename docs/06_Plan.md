@@ -18,7 +18,7 @@ Standard verification (`V`): `npm test` (all pass) and `npm run check`.
 | T9 | Versioning 0.99.1 / 1.0.0-beta.1; check.cjs, packaging, Firefox strip, release workflow (prerelease) | P0 | — | packages build; Firefox manifest clean | V + `python3 scripts/package_extension.py && python3 scripts/package_firefox.py` | DONE |
 | T10 | Real Chromium e2e on the local mock: side panel run → checkout, retry/limit, Stop, Floating, reload continuity, widths 900/1000/1366 | P0 | T8,T9 | no duplicate UI; same seats at each width | `qa/` scripts (see VALIDATION) | DONE |
 | T11 | README, CHANGELOG, USER_GUIDE, INSTALL, KNOWN_ISSUES, VALIDATION, release notes, ARCHITECTURE pointer | P0 | T10 | consistent versions and links | V | DONE |
-| T12 | Push branch, PR, beta prerelease (tag `v1.0.0-beta.1`), verify SHA-256 | P0 | T11 | assets downloadable and match sums | `gh release view`, `sha256sum -c` | IN PROGRESS |
+| T12 | Push branch, PR, beta prerelease (tag `v1.0.0-beta.1`), verify SHA-256 | P0 | T11 | assets downloadable and match sums | `gh release view`, `sha256sum -c` | DONE |
 
 ## Verification record (28 Oct 2026)
 
@@ -26,6 +26,8 @@ Standard verification (`V`): `npm test` (all pass) and `npm run check`.
 - T10: `qa/run.sh` scenarios api, run, retry, stop, floating, close, w900/w1000/w1093, z125, c4, c1, shots, all as
   expected (details in VALIDATION.md). Edge, the real side-panel container, the live site and phones are not covered here.
 - T11: docs updated; `npm run check` verifies every relative link.
+- T12: draft PR #1; CI (pull_request) passed; Release workflow (manual run on the beta branch) published pre-release
+  `v1.0.0-beta.1` at 11bc0f4 (prerelease=true; `latest` is still v0.9.4); the three ZIPs match `SHA256SUMS.txt`.
 
 ## Owner validation before v1.0 final (not automatable here)
 
