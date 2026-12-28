@@ -18,8 +18,8 @@
 | কী | Link |
 |---|---|
 | **সর্বশেষ extension (সরাসরি download)** | [**RAR-Rail-Assist-Pro-extension.zip**](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/latest/download/RAR-Rail-Assist-Pro-extension.zip) |
-| নির্দিষ্টভাবে v0.11.0 | [RAR-Rail-Assist-Pro-v0.11.0-extension.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.11.0/RAR-Rail-Assist-Pro-v0.11.0-extension.zip) |
-| Android ফোন (Firefox) | [RAR-Rail-Assist-Pro-v0.11.0-firefox.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.11.0/RAR-Rail-Assist-Pro-v0.11.0-firefox.zip): Mozilla দিয়ে sign করিয়ে install; ধাপ [docs/FIREFOX_ANDROID.bn.md](docs/FIREFOX_ANDROID.bn.md) |
+| নির্দিষ্টভাবে v0.12.0 | [RAR-Rail-Assist-Pro-v0.12.0-extension.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.12.0/RAR-Rail-Assist-Pro-v0.12.0-extension.zip) |
+| Android ফোন (Firefox) | [RAR-Rail-Assist-Pro-v0.12.0-firefox.zip](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/download/v0.12.0/RAR-Rail-Assist-Pro-v0.12.0-firefox.zip): Mozilla দিয়ে sign করিয়ে install; ধাপ [docs/FIREFOX_ANDROID.bn.md](docs/FIREFOX_ANDROID.bn.md) |
 | আগের version (rollback) | [v0.9.3](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.9.3) · [v0.9.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.9.2) · [v0.9.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.9.1) · [v0.9.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.9.0) · [v0.8.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.8.2) · [v0.8.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.8.1) · [v0.8.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.8.0) · [v0.7.3](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.3) · [v0.7.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.2) · [v0.7.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.1) · [v0.7.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.7.0) · [v0.6.1](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.1) · [v0.6.0](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.6.0) · [v0.5.2](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases/tag/v0.5.2) |
 | সব release, release notes ও SHA-256 | [Releases page](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/releases) |
 | পুরো source code (ZIP) | [main branch ZIP](https://github.com/ruhulaminrevens/RAR-Rail-Assist-Pro/archive/refs/heads/main.zip). এখানে extension থাকে `extension/` folder-এ। |
@@ -35,7 +35,7 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 3. Chrome-এ `chrome://extensions`, অথবা Edge-এ `edge://extensions` খুলুন।
 4. **Developer mode** চালু করুন। Original RAR Rail Assist থাকলে সেটা বন্ধ (toggle off) করুন; দুটো একসাথে চালু থাকলে একই tab-এ দুটো panel আসবে। Original-এর settings Pro-তে নিজে থেকে আসে না।
 5. **Load unpacked** চাপুন এবং extract করা folder-টা বেছে নিন, যেটার ভেতরে `manifest.json` আছে।
-6. Railway-র tab Refresh করুন। Panel-এ **Pro · Smart family booking · 0.11.0** আর extension তালিকায় সবুজ train icon দেখলে install ঠিক হয়েছে।
+6. Railway-র tab Refresh করুন। Panel-এ **Pro · Smart family booking · 0.12.0** আর extension তালিকায় সবুজ train icon দেখলে install ঠিক হয়েছে।
 
 **আগের version থেকে update:** নতুন ZIP-এর সব file আগের extension folder-এ বসিয়ে দিন (replace)। তারপর `chrome://extensions`-এ RAR Rail Assist-এর **↻ Reload** চাপুন, আর Railway tab Refresh করুন। এভাবে আপনার saved পছন্দগুলো থেকে যায়।
 
@@ -44,6 +44,10 @@ Release ZIP-এর root-এ `manifest.json` আছে। ফলে Extract ক�
 > Chrome Web Store-এর বাইরের extension Chrome সরাসরি `.crx` হিসেবে install করতে দেয় না, তাই এখানে "Load unpacked" পদ্ধতি। Developer mode-এর সতর্কবার্তা দেখালে সেটা স্বাভাবিক, উপেক্ষা করতে পারেন।
 
 ## ✨ কী কী করে
+
+**v0.12.0: RAR Rail app থেকেই Run আর Stop**
+- App-এর Group page থেকে প্রতিটা window একবার যুক্ত করলে এক চাপে সব ID-র Run শুরু হয়, window গুলো পাশাপাশি বসে, আর কে কোন সিট পেল app-এই দেখা যায়।
+- আগে থেকে Run দিয়ে রাখা যায়, টিকিট খোলার সময় নিজে শুরু হয়। Login, OTP আর payment আপনার হাতেই থাকে।
 
 **v0.11.0: পরিবারের কয়েকটা ID একসাথে**
 - RAR Rail app-এর Group page থেকে প্রতিটা ID-র আলাদা settings: একই বগিতে খুঁজলেও আগে আলাদা সারিতে দেখে, না পেলে পুরো বগি।

@@ -1,5 +1,19 @@
 # Version history
 
+## 0.12.0 — Run and Stop from the RAR Rail app · 29 December 2026
+
+### Added
+- **Linked windows:** a one-time link from the app connects this browser profile as "family ID n". The panel shows whose app it is and links only after **যুক্ত করুন**. Afterwards one Run in the app starts every linked window, and Stop ends them.
+- **Status in the app:** phase, message and held seats of each window. No account name, password, OTP or passenger detail is sent.
+- **Windows side by side:** a Run of several IDs places the windows in halves (2) or quarters (3–4) of the screen, because a covered window stops.
+- **Run set beforehand:** the window waits, also behind other windows, and arms itself 150 s before the tickets open.
+
+### Changed
+- The extension now makes one more kind of network request, only in linked windows and only to `https://rail.freebangla.com`. No new permission. See SECURITY.md.
+
+### Unchanged
+- A link still never starts a Run by itself. Login, OTP, CAPTCHA, disclaimer, passenger details and payment stay with the user.
+
 ## 0.11.0 — Several family IDs at the same moment; nobody left alone · 28 December 2026
 
 ### Added
