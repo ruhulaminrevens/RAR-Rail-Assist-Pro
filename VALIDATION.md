@@ -1,5 +1,10 @@
 # Validation
 
+## v0.11.0 — 28 December 2026
+
+- **Automated:** 374 tests pass, including the coaches of the user's screenshots and four IDs in one coach choosing 16 different seats.
+- **Not run:** 0.11.0 on the live site, with one ID or with several at once.
+
 ## v0.10.0 — 28 December 2026
 
 - **Automated:** 358 tests, including the app link (`tests/app-link.test.cjs`) and the replacement seat (`tests/replace-seat.test.cjs`).

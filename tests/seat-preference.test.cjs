@@ -45,10 +45,10 @@ test('small row-spacing variations are not a special middle gap',()=>{
  const map=grid(7,{free:[13,14,17,18],ys:[0,45,90,140,185,230,275]});assert.deepEqual(ids(choose(map,2)),['KA-13','KA-14']);
 });
 test('a large gap immediately after the front row does not invent an internal facing zone',()=>{
- const map=grid(7,{free:[5,6,9,10],gapAfter:0}),g=choose(map,2);assert.deepEqual(ids(g),['KA-5','KA-6']);assert.equal(g.preference.wideGapSeats,0);
+ const map=grid(7,{free:[5,6,9,10],gapAfter:0}),g=choose(map,2);assert.deepEqual(ids(g),['KA-9','KA-10']);assert.equal(g.preference.wideGapSeats,0); // nearer the middle
 });
 test('blocked seats preserve the real row structure when only two pairs are available',()=>{
- const map=uma([6,7,96,97]),g=choose(map,2);assert.deepEqual(ids(g),['UMA-6','UMA-7']);assert.equal(g.preference.deprioritizedSeats,0);
+ const map=uma([6,7,96,97]),g=choose(map,2);assert.deepEqual(ids(g),['UMA-96','UMA-97']);assert.equal(g.preference.deprioritizedSeats,0);
 });
 test('requested four seats in an end row outrank a comfortable reduced-count fallback',()=>{
  const map=grid(9,{free:[1,2,3,4,21,22]}),g=C.chooseSeatRange(map,4,2,'family',{maxRows:2});
@@ -80,10 +80,10 @@ test('seat-label changes, input order, zoom and translation keep the same geomet
 });
 test('Run clicks the preferred ordinary pair first and checks Continue normally',async()=>{
  const f=fixture({maps:{GA:Array(35).fill('available')}}),r=await E.create(f.adapter,f.driver).run({...f.plan,mode:'family',closeRows:true});
- assert.deepEqual(f.calls,['seat:GA-9','seat:GA-10','continue']);assert.deepEqual(r.pair,['GA-9','GA-10']);assert.equal(r.preference.deprioritizedSeats,0);
+ assert.deepEqual(f.calls,['seat:GA-19','seat:GA-20','continue']);assert.deepEqual(r.pair,['GA-19','GA-20']);assert.equal(r.preference.deprioritizedSeats,0);
 });
 test('a preferred-seat conflict after the first click does not restart with an end-row pair',async()=>{
- const f=fixture({maps:{GA:Array(35).fill('available')},conflict:'GA-10'});
+ const f=fixture({maps:{GA:Array(35).fill('available')},conflict:'GA-20'});
  await assert.rejects(E.create(f.adapter,f.driver).run({...f.plan,mode:'family',closeRows:true}),e=>e.afterClick===true&&e.retryable===false);
- assert.deepEqual(f.calls,['seat:GA-9','seat:GA-10']);assert.deepEqual([...f.selected],['GA-9']);
+ assert.deepEqual(f.calls,['seat:GA-19','seat:GA-20']);assert.deepEqual([...f.selected],['GA-19']);
 });
