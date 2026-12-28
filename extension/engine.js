@@ -143,7 +143,7 @@
          anywhere in this coach). "শুধু কাছাকাছি সারি" (strictRows) keeps the old hard limit. Older saved plans: closeRows
          true = strict, false = no row preference. */
       const strictRows=plan.strictRows===true||(plan.strictRows===undefined&&plan.closeRows===true);
-      const seatOpts={...(plan.strictRows===undefined&&plan.closeRows===false?{maxRows:null}:{maxRows:2,relaxRows:!strictRows}),flex:plan.flexSeats===true}; // flexSeats: "সিট পাওয়ার সম্ভাবনা বাড়ান"
+      const seatOpts={...(plan.strictRows===undefined&&plan.closeRows===false?{maxRows:null}:{maxRows:2,relaxRows:!strictRows}),flex:plan.flexSeats===true,pairSplit:plan.pairSplit===true,lane:C.laneOf(plan.lane)}; // flexSeats: "সিট পাওয়ার সম্ভাবনা বাড়ান"
       const prefer=coachList(plan.coachFirst),skip=coachList(plan.coachSkip);
       const ordinal=i=>['১ম','২য়','৩য়'][i]||`${i+1}`;
       const clean=m=>String(m||'').replace(/\s*কোনো সিট click করা হয়নি।\s*$/,'').trim();

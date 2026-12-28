@@ -1,5 +1,18 @@
 # Version history
 
+## 0.11.0 — Several family IDs at the same moment; nobody left alone · 28 December 2026
+
+### Added
+- **Own rows for each family ID:** a link from the RAR Rail app can say "ID 2 of 4". IDs that search the same coach at the same moment then try their own band of rows first and the whole coach afterwards, so they do not all want the same best seats. The IDs do not talk to each other: each runs in its own Chrome profile, signed in by its own member.
+- **"Nobody alone" option** (off by default, or set by the app link): when a smaller group is allowed, a number that leaves exactly one person without a seat is skipped, so 4 becomes 2 and never 3. The remaining seats are a new Run by the user.
+
+### Unchanged
+- One run is still one coach, the full count comes first, and at most 4 seats per ID. Login, OTP, CAPTCHA, passenger details and payment stay with the user.
+
+### Validation
+- 365 tests.
+- Not yet run on the live site, with one ID or with several.
+
 ## 0.10.0 — RAR Rail app hand-over; replacement for a lost seat · 28 December 2026
 
 ### Added

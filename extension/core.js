@@ -17,20 +17,33 @@
   }
   /* Full count first. With opts.maxRows (close rows) and opts.relaxRows, each count is tried close first and then
      anywhere in the same coach (still with an adjacent pair): the user's rule is "one pair at least, the rest anywhere
-     in this coach", and a full group beats a smaller one. The result says which (relaxed, maxRows). */
+     in this coach", and a full group beats a smaller one. The result says which (relaxed, maxRows).
+     opts.pairSplit: never take a number that leaves exactly one person without a seat (4 → 2, not 3).
+     opts.lane {index,of}: several family IDs search the same coach at the same moment. Each count is tried in this ID's
+     own band of rows first, then in the whole coach, so that the IDs do not all want the same best seats. */
+  const laneOf=lane=>lane&&Number.isInteger(lane.index)&&Number.isInteger(lane.of)&&lane.of>=2&&lane.of<=4&&lane.index>=0&&lane.index<lane.of?lane:null;
+  function laneSeats(input,lane){
+    if(!input.length)return input;
+    const ys=input.map(s=>s.y),top=Math.min(...ys),size=(Math.max(...ys)-top)/lane.of||1;
+    return input.map(s=>s.state==='available'&&Math.min(lane.of-1,Math.floor((s.y-top)/size))!==lane.index?{...s,state:'other_lane'}:s);
+  }
   function chooseSeatRange(input,count,minCount=count,mode='family',opts={}) {
     const {requested,minimum}=seatRange(count,minCount,mode);let lastError;
-    const relax=mode==='family'&&!!opts.maxRows&&opts.relaxRows===true;
+    const relax=mode==='family'&&!!opts.maxRows&&opts.relaxRows===true,lane=laneOf(opts.lane),maps=lane?[laneSeats(input,lane),input]:[input];
     for(let target=requested;target>=minimum;target--){
-      try{return {...chooseSeats(input,target,mode,opts),requestedCount:requested,minCount:minimum,targetCount:target,relaxed:false,maxRows:mode==='family'?opts.maxRows||null:null};}
-      catch(e){lastError=e;}
-      if(relax){
-        try{return {...chooseSeats(input,target,mode,{...opts,maxRows:null}),requestedCount:requested,minCount:minimum,targetCount:target,relaxed:true,maxRows:null};}
+      if(opts.pairSplit===true&&requested-target===1){lastError??=new Error('A smaller group would leave one person alone.');continue;}
+      const result={requestedCount:requested,minCount:minimum,targetCount:target};
+      for(const map of maps){
+        try{return {...chooseSeats(map,target,mode,opts),...result,relaxed:false,maxRows:mode==='family'?opts.maxRows||null:null};}
+        catch(e){lastError=e;}
+      }
+      if(relax)for(const map of maps){
+        try{return {...chooseSeats(map,target,mode,{...opts,maxRows:null}),...result,relaxed:true,maxRows:null};}
         catch(e){lastError=e;}
       }
       // Flexible option, four seats only: with no adjacent pair possible, the best four separate seats of this coach.
-      if(opts.flex===true&&mode==='family'&&target===4){
-        try{return {...spreadGroup(input,4,relax||!opts.maxRows?null:opts.maxRows),requestedCount:requested,minCount:minimum,targetCount:target,relaxed:true,maxRows:null,spread:true};}
+      if(opts.flex===true&&mode==='family'&&target===4)for(const map of maps){
+        try{return {...spreadGroup(map,4,relax||!opts.maxRows?null:opts.maxRows),...result,relaxed:true,maxRows:null,spread:true};}
         catch(e){lastError=e;}
       }
     }
@@ -341,7 +354,7 @@
   function isProtectedAction(text) {
     return /\b(pay|payment|confirm|purchase now|login|log in|sign in|agree|accept|otp|captcha|verify|refund|cancel ticket)\b|পেমেন্ট|পরিশোধ|শর্ত|ওটিপি|ক্যাপচা/i.test(norm(text));
   }
-  const api = {norm,quantity,seatRange,chooseSeatRange,chooseSeats,adjacentPairs,familyPairValid,familyGroupValid,completeGroup,dhakaTime,serverOffset,gate,isProtectedAction};
+  const api = {norm,quantity,seatRange,laneOf,chooseSeatRange,chooseSeats,adjacentPairs,familyPairValid,familyGroupValid,completeGroup,dhakaTime,serverOffset,gate,isProtectedAction};
   root.RRCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

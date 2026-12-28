@@ -32,13 +32,15 @@
       strictRows:d.sameRows===true,flexSeats:d.flex===true,scanCoaches:d.scan===true,includeExtra:d.xtr===true,
       coach:COACH.test(String(d.coach??''))?d.coach:'auto',coachFirst:coachList(d.first),coachSkip:coachList(d.skip),
       autoRetry:d.retry!==false,retryEvery:pick(d.every,[2,3,5,10],3),retryLimit:pick(d.limit,[10,30,60,0],30),
-      sound:d.sound!==false,release
+      sound:d.sound!==false,release,
+      // A family that searches with several IDs at once: this ID's place (0-3) among them, and the "nobody alone" rule
+      pairSplit:d.pairs===true,lane:Array.isArray(d.lane)&&[2,3,4].includes(d.lane[1])&&Number.isInteger(d.lane[0])&&d.lane[0]>=0&&d.lane[0]<d.lane[1]?{index:d.lane[0],of:d.lane[1]}:null
     };
   }
   // The saved preferences with the app's choices on top. The journey is read again from the page the link opened.
   const base=(s,saved)=>({...saved,appLinkAt:s.at,trip:null,sourceTrip:null,trainId:s.trainId,timeSlot:s.timeSlot||saved.timeSlot,count:s.count,backups:s.backups,
     coach:s.coach,coachFirst:s.coachFirst,coachSkip:s.coachSkip,includeExtra:s.includeExtra,autoRetry:s.autoRetry,retryEvery:s.retryEvery,sound:s.sound});
-  const forPro=(s,saved)=>({...base(s,saved),minCount:s.minCount,minRule:'full-v061',strictRows:s.strictRows,flexSeats:s.flexSeats,retryLimit:s.retryLimit});
+  const forPro=(s,saved)=>({...base(s,saved),minCount:s.minCount,minRule:'full-v061',strictRows:s.strictRows,flexSeats:s.flexSeats,retryLimit:s.retryLimit,pairSplit:s.pairSplit,lane:s.lane});
   // Assist has no unlimited retry and always wants every seat, so the nearest safe choice is used.
   const forAssist=(s,saved)=>({...base(s,saved),comfortMode:s.comfortMode,seatArrangement:s.comfortMode==='strict'?'together':s.seatArrangement,
     closeRows:s.strictRows||saved.closeRows!==false,scanCoaches:s.scanCoaches,slotAutoRetry:s.autoRetry,retryLimit:s.retryLimit||60});
