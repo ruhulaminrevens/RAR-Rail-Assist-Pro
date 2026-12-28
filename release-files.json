@@ -72,6 +72,7 @@
   "tests/fallback.test.cjs",
   "tests/family-lanes.test.cjs",
   "tests/family.test.cjs",
+  "tests/v0110-priority.test.cjs",
   "tests/fixture.cjs",
   "tests/fixtures/adapter-v0.2.1.cjs",
   "tests/harness.cjs",

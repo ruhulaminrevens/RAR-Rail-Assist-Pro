@@ -41,12 +41,12 @@ test('unknown, mismatched-date, ambiguous and origin-only departure evidence nev
 });
 test('Auto scans all eligible trains/coaches before dispatch and chooses ordinary rows over end rows',async()=>{
  const f=slotFixture({trains:[{id:'771',time:'01:00 AM',maps:{GA:['available','available',...Array(23).fill('booked')],KA:seats(25)}},{id:'705',time:'02:00 AM',maps:{HA:seats(25)}}]});
- const r=await run(f);assert.equal(r.trainId,'771');assert.equal(r.coach,'KA');assert.deepEqual(r.seats,['KA-9','KA-10']);assert.equal(r.timeSlot,'00-06');
+ const r=await run(f);assert.equal(r.trainId,'771');assert.equal(r.coach,'KA');assert.deepEqual(r.seats,['KA-14','KA-15']);assert.equal(r.timeSlot,'00-06');
  const first=f.calls.findIndex(x=>x.startsWith('seat:'));assert.ok(f.calls.slice(0,first).includes('book:705:SNIGDHA'));assert.ok(f.calls.slice(0,first).includes('coach:771:KA'));assert.equal(f.calls.at(-1),'continue:771');
 });
 test('a later train with a better row group beats an earlier end-row group',async()=>{
  const f=slotFixture({trains:[{id:'771',time:'01:00 AM',maps:{GA:['available','available',...Array(23).fill('booked')]}},{id:'705',time:'03:00 AM',maps:{HA:seats(25)}}]});
- const r=await run(f);assert.equal(r.trainId,'705');assert.deepEqual(r.seats,['HA-9','HA-10']);
+ const r=await run(f);assert.equal(r.trainId,'705');assert.deepEqual(r.seats,['HA-14','HA-15']);
 });
 test('full requested count on another train beats an authorized reduced group',async()=>{
  const f=slotFixture({trains:[{id:'771',time:'01:00 AM',maps:{GA:['available','available',...Array(23).fill('booked')]}},{id:'705',time:'03:00 AM',maps:{HA:seats(25)}}]});
@@ -81,7 +81,7 @@ test('departure revalidation at actual seat boundary rejects a newly out-of-slot
 test('Stop, blockers and a post-click conflict stop Auto without retry',async()=>{
  const stopped=slotFixture();stopped.stop();assert.match((await error(run(stopped))).message,/Stopped/);assert.equal(seatCalls(stopped).length,0);
  const blocked=slotFixture({afterBook:({document})=>document.body.insertAdjacentHTML('beforeend','<div role="dialog">Additional charge</div>')});const b=await error(run(blocked));assert.equal(b.retryable,false);assert.equal(seatCalls(blocked).length,0);
- const conflict=slotFixture({conflict:'GA-10'});const c=await error(run(conflict));assert.equal(c.afterClick,true);assert.equal(c.retryable,false);assert.ok(!conflict.calls.some(x=>x.startsWith('continue:')));
+ const conflict=slotFixture({conflict:'GA-15'});const c=await error(run(conflict));assert.equal(c.afterClick,true);assert.equal(c.retryable,false);assert.ok(!conflict.calls.some(x=>x.startsWith('continue:')));
 });
 test('slot scan respects skipped and XTR coaches; normal specific-train path remains first acceptable',async()=>{
  const f=slotFixture({trains:[{id:'771',maps:{GA:['available','available',...Array(23).fill('booked')],XTR1:seats(25)}},{id:'705',maps:{HA:seats(25)}}]});

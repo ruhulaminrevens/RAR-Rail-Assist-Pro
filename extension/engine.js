@@ -63,11 +63,11 @@
     const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]||1;
     const g=group.seats,h=median(items.map(s=>s.h)),w=median(items.map(s=>s.w));
     const span=(Math.max(...g.map(s=>s.y))-Math.min(...g.map(s=>s.y)))/h*2+(Math.max(...g.map(s=>s.x))-Math.min(...g.map(s=>s.x)))/w;
-    return [-g.length,group.relaxed?1:0,group.tier||0,-(group.adjacentPairs||0),group.preference?.deprioritizedSeats||0,span];
+    return [-g.length,group.relaxed?1:0,group.cabins||1,-(group.adjacentPairs||0),group.preference?.deprioritizedSeats||0,group.tier||0,span];
   };
-  /* How good a coach's group is, for choosing between coaches: full count, close rows (not relaxed), then the layout's
+  /* How good a coach's group is, for choosing between coaches: full count, close rows (not relaxed), one cabin, ordinary rows, then the layout's
      natural shape (tier 0: the whole two-seat block for 1–2 seats, a whole three-seat block for 3, 2 × 2 for 4). */
-  const quality=g=>[-g.targetCount,g.relaxed?1:0,g.tier||0];
+  const quality=g=>[-g.targetCount,g.relaxed?1:0,g.cabins||1,g.preference?.deprioritizedSeats||0,g.tier||0];
   // After the first full group, at most this many more coaches are checked for a better one (each switch costs time).
   const EXTRA_COACH_CHECKS=2;
   const compareScore=(a,b)=>{for(let i=0;i<a.length;i++){const d=a[i]-b[i];if(Math.abs(d)>1e-9)return d;}return 0;};
@@ -303,10 +303,10 @@
               if(!best||compareScore(score,best.score)<0)best={option,score};
               continue;
             }
-            // A full group in close rows is taken at once (inside the coach, core already put the natural shape
+            // A full group in close rows (and, in a cabin coach, in one cabin) is taken at once (inside the coach, core already put the natural shape
             // first; looking at more coaches for it would cost the race). A full group that needed far rows is
             // remembered, and at most EXTRA_COACH_CHECKS more coaches are looked at for a close one.
-            if(candidate.targetCount===requested&&!candidate.relaxed){group=candidate;break;}
+            if(candidate.targetCount===requested&&!candidate.relaxed&&!(candidate.cabins>1)){group=candidate;break;}
             if(candidate.targetCount===requested&&extra===null)extra=EXTRA_COACH_CHECKS;
             // On an equal fallback keep the currently open/latest coach: this avoids switching back solely to
             // re-open an equivalent group.

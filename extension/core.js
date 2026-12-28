@@ -92,14 +92,14 @@
     const h = median(seats.map(s=>s.h));
     const w = median(seats.map(s=>s.w));
     if(mode==='solo'){
-      // One seat: a seat of a two-seat block first (the "pair" side of a 3+2 row, or either side of 2+2), then the
-      // window/aisle seat of a wider block, the middle seat last. Then ordinary rows before end/gap rows.
+      // One seat: ordinary rows before end and facing rows. Then a seat of a two-seat block (the "pair" side of a 3+2 row,
+      // or either side of 2+2), the window/aisle seat of a wider block, the middle seat last; then the middle of a half.
       const layout=seatLayout(seats,h),preference=rowPreference(layout,h),blocks=seatBlocks(seats,w,layout);
       const tier=s=>{const b=blocks.get(s.id);return b.size===2?0:b.edge?1:2;};
       // Flexible option: the front and back rows of the coach are never used for one seat.
       const pool=opts.flex===true?available.filter(s=>!preference.end(s)):available;
       if(!pool.length)throw new Error('১টি সিট: সামনের ও পেছনের সারি ছাড়া কোনো খালি সিট নেই।');
-      const seat=pool.slice().sort((a,b)=>tier(a)-tier(b)||preference.risk(a)-preference.risk(b)||a.y-b.y||a.x-b.x||a.id.localeCompare(b.id))[0];
+      const seat=pool.slice().sort((a,b)=>preference.risk(a)-preference.risk(b)||tier(a)-tier(b)||preference.offMiddle(a)-preference.offMiddle(b)||a.y-b.y||a.x-b.x||a.id.localeCompare(b.id))[0];
       return {seats:[seat],kind:'solo',pair:[],adjacentPairs:0,tier:tier(seat),preference:preference.summary([seat])};
     }
     if (mode === 'family') return familyGroup(seats, available, n, h, w, opts.maxRows, opts.flex===true);
@@ -136,9 +136,9 @@
     return {seats:best.seats.sort((a,b)=>a.y-b.y || a.x-b.x),kind:'same_coach'};
   }
   /* Family choice inside ONE coach. Every candidate starts with a geometric same-side pair (clicked first).
-     Among all candidates it prefers, in order: more adjacent pairs inside the group (e.g. 2+2 or a full row
-     run), fewer seats in end rows / unusually wide internal gap rows, then the most compact group,
-     then the top-most / left-most option. The row preference is soft; no seat is excluded by it.
+     Among all candidates it prefers, in order: one cabin (cabin coaches only), more adjacent pairs inside the group
+     (e.g. 2+2 or a full row run), fewer seats in end rows / the facing rows at a wide internal gap, the natural shape
+     for the count, the most compact group, the middle of a half of the coach, then the top-most / left-most option. The row preference is soft; no seat is excluded by it.
      It does not infer physical seat direction. With no maxRows constraint:
      a group exists exactly when an available pair exists and at least n seats are available.
      maxRows (optional, user setting "কাছাকাছি সারিতে"): every seat of the group must lie within that many
@@ -169,8 +169,18 @@
     }
     return info;
   }
+  /* Compartments (AC_S, AC_B and other cabin coaches): the map leaves a wide gap at every cabin wall, so rows without a
+     wide gap between them share a cabin. An open coach has at most one or two wide gaps (the facing rows in the middle);
+     three or more mean cabins. Returns the cabin number of every row, or null for an open coach. */
+  function cabinRows(rows,h) {
+    if(rows.length<4)return null;
+    const gaps=rows.slice(1).map((r,i)=>r.cy-rows[i].cy),pitch=Math.min(...gaps),wide=gaps.map(g=>g>=pitch*1.4&&g-pitch>=h*0.6);
+    if(wide.filter(Boolean).length<3)return null;
+    let cabin=0;return rows.map((r,i)=>i&&wide[i-1]?++cabin:cabin);
+  }
   function rowPreference(layout,h) {
-    const {rows,rowOf}=layout,endRows=new Set([0,rows.length-1]),gapRows=new Set();
+    const cabins=cabinRows(layout.rows,h);
+    const {rows,rowOf}=layout,endRows=new Set([0,rows.length-1]),gapRows=new Set(),splits=[]; // splits: the last row before each facing gap
     // A sparse terminal stub (e.g. the single last seat in the 55-seat map) belongs to the end zone
     // together with the preceding row. Read ALL seats, not just the currently available ones.
     if(rows.length>=3){
@@ -180,12 +190,18 @@
     }
     // Require several ordinary row spacings before identifying a gap. Uniform maps do not acquire
     // an invented middle/facing zone. The extra-height threshold tolerates small rendering jitter.
-    if(rows.length>=5){
+    if(rows.length>=5&&!cabins){
       const gaps=rows.slice(1).map((r,i)=>r.cy-rows[i].cy),pitch=median(gaps);
-      for(let i=1;i<gaps.length-1;i++)if(gaps[i]>=pitch*1.65&&gaps[i]-pitch>=h*0.6){gapRows.add(i);gapRows.add(i+1);}
+      for(let i=1;i<gaps.length-1;i++)if(gaps[i]>=pitch*1.65&&gaps[i]-pitch>=h*0.6){gapRows.add(i);gapRows.add(i+1);splits.push(i);}
     }
     const end=s=>endRows.has(rowOf.get(s.id)),gap=s=>gapRows.has(rowOf.get(s.id));
-    return {risk:s=>Number(end(s)||gap(s)),end,summary:g=>({deprioritizedSeats:g.filter(s=>end(s)||gap(s)).length,endRowSeats:g.filter(end).length,wideGapSeats:g.filter(gap).length})};
+    /* Distance of a row from the middle of its own part of the coach (between the ends and the facing rows): the middle
+       of each half is the calmest place and is chosen first when everything else is equal. */
+    const middle=new Map();let from=0;
+    for(const last of [...splits,rows.length-1]){for(let r=from;r<=last;r++)middle.set(r,cabins?0:Math.abs(r-(from+last)/2));from=last+1;}
+    const cabinOf=cabins?s=>cabins[rowOf.get(s.id)]:null,cabinSize=new Map();
+    if(cabins)rows.forEach((r,i)=>cabinSize.set(cabins[i],(cabinSize.get(cabins[i])||0)+r.items.length));
+    return {cabinOf,cabinSize,offMiddle:s=>middle.get(rowOf.get(s.id)),risk:s=>Number(end(s)||gap(s)),end,summary:g=>({deprioritizedSeats:g.filter(s=>end(s)||gap(s)).length,endRowSeats:g.filter(end).length,wideGapSeats:g.filter(gap).length})};
   }
   function familyGroup(seats, available, n, h, w, maxRows = null, flex = false) {
     const pairs = adjacentPairs(seats).filter(g=>g.every(s=>s.state==='available'));
@@ -206,7 +222,7 @@
       return out; };
     const layout=seatLayout(seats,h),{rowOf}=layout,preference=rowPreference(layout,h);
     const risks=new Map(available.map(s=>[s,preference.risk(s)]));
-    /* Shape tier (0 = the layout's natural group for this count, chosen first; 1 = any other valid group):
+    /* Shape tier (0 = the layout's natural group for this count; 1 = any other valid group), among equally good rows:
        2 seats = both seats of a two-seat block; 3 seats = a whole three-seat block; 4 seats = two two-seat blocks,
        one behind the other in neighbouring rows, same columns (2 × 2). */
     const blocks=seatBlocks(seats,w,layout);
@@ -234,12 +250,16 @@
     const consider = (g, order) => {
       if (!close(g)) { tooFar++; return; }
       if (!endOk(g)) return;
-      const t=tierOf(g);if(best&&t>best.t)return;
-      const a = adjacency(g);if(best&&t===best.t&&a<best.a)return;
-      const risk=g.reduce((sum,s)=>sum+risks.get(s),0);if(best&&t===best.t&&a===best.a&&risk>best.risk)return;
-      const sp = span(g);
-      if (!best || t < best.t || a > best.a || (a === best.a && (risk < best.risk || (risk === best.risk &&
-        (sp < best.sp - 1e-9 || (Math.abs(sp-best.sp) <= 1e-9 && order < best.order)))))) best = {t,a,risk,sp,order,seats:g};
+      // In order: one cabin, more adjacent pairs, ordinary rows, fewer strangers in the cabin, the natural shape,
+      // compactness, the middle of a half of the coach. Cheapest checks first; a worse group is dropped early.
+      let cabins=1,strangers=0;
+      if(preference.cabinOf){const used=new Set(g.map(preference.cabinOf));cabins=used.size;strangers=-n;for(const c of used)strangers+=preference.cabinSize.get(c);}
+      if(best&&cabins>best.cabins)return;
+      const a=adjacency(g),risk=g.reduce((sum,s)=>sum+risks.get(s),0);
+      let d=best?cabins-best.cabins||best.a-a||risk-best.risk||strangers-best.strangers:-1;if(d>0)return;
+      const t=tierOf(g),sp=span(g),off=g.reduce((sum,s)=>sum+preference.offMiddle(s),0);
+      if(!d){const near=v=>Math.abs(v)<=1e-9?0:v;d=t-best.t||near(sp-best.sp)||near(off-best.off)||order-best.order;}
+      if(d<0)best={cabins,strangers,t,a,risk,sp,off,order,seats:g};
     };
     pairs.forEach((pair, pi) => {
       if (n === 2) { consider(pair, pi); return; }
@@ -265,7 +285,7 @@
     if (!best && tooFar) throw new Error(`Family rule: ${n}টি সিট কাছাকাছি সারিতে (একই বা পাশের সারি) পাওয়া যায়নি।`);
     if (!best) throw new Error(`Only ${available.length} readable available seats; ${n} requested.`);
     const oneRow = best.seats.every(s => Math.abs((s.y+s.h/2)-(best.seats[0].y+best.seats[0].h/2)) <= h*0.4);
-    return {seats: best.seats, kind: best.a === n-1 && oneRow ? 'adjacent' : 'family_pair', pair: best.seats.slice(0,2).map(s=>s.id), adjacentPairs: best.a,tier:best.t,preference:preference.summary(best.seats)};
+    return {seats: best.seats, kind: best.a === n-1 && oneRow ? 'adjacent' : 'family_pair', pair: best.seats.slice(0,2).map(s=>s.id), adjacentPairs: best.a,tier:best.t,cabins:best.cabins,preference:preference.summary(best.seats)};
   }
   function adjacentPairs(seats){
     if(!seats.length)return [];

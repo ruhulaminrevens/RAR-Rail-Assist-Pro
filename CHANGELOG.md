@@ -6,11 +6,17 @@
 - **Own rows for each family ID:** a link from the RAR Rail app can say "ID 2 of 4". IDs that search the same coach at the same moment then try their own band of rows first and the whole coach afterwards, so they do not all want the same best seats. The IDs do not talk to each other: each runs in its own Chrome profile, signed in by its own member.
 - **"Nobody alone" option** (off by default, or set by the app link): when a smaller group is allowed, a number that leaves exactly one person without a seat is skipped, so 4 becomes 2 and never 3. The remaining seats are a new Run by the user.
 
+### Changed: which seats are taken first (the user's order of 28 December 2026)
+- Together first: one coach, then as many adjacent seats as possible. 2 seats are a pair, 3 a block of three, 4 two pairs or a block of three plus one.
+- The front row, the last row and the two facing rows in the middle come last, also before the "natural" shape: two adjacent seats of a three-seat block in an ordinary row beat a pair in a facing row. They are still taken when nothing else fits.
+- Among equal groups the middle of each half of the coach comes first (before: the top-most row).
+- Cabin coaches (AC_S, AC_B, recognised by three or more wide gaps in the map): all seats in one cabin first, then the cabin with the fewest other passengers. When a group needs two cabins, up to two more coaches are checked first. One adjacent pair is still required.
+
 ### Unchanged
 - One run is still one coach, the full count comes first, and at most 4 seats per ID. Login, OTP, CAPTCHA, passenger details and payment stay with the user.
 
 ### Validation
-- 365 tests.
+- 374 tests, including the coaches of the user's screenshots.
 - Not yet run on the live site, with one ID or with several.
 
 ## 0.10.0 — RAR Rail app hand-over; replacement for a lost seat · 28 December 2026

@@ -2,7 +2,7 @@
 
 ## v0.11.0 — 28 December 2026
 
-- **Automated:** 365 tests pass, including four IDs in one coach choosing 16 different seats.
+- **Automated:** 374 tests pass, including the coaches of the user's screenshots and four IDs in one coach choosing 16 different seats.
 - **Not run:** 0.11.0 on the live site, with one ID or with several at once.
 
 ## v0.10.0 — 28 December 2026
