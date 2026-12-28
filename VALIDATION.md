@@ -1,5 +1,12 @@
 # Validation
 
+## v0.10.0 — 28 December 2026
+
+- **Automated:** 358 tests, including the app link (`tests/app-link.test.cjs`) and the replacement seat (`tests/replace-seat.test.cjs`).
+- **Mock portal:** the unpacked extension in Chromium, 96 runs for 1–4 seats with simulated delays and competing buyers. Full group 86, part of the group 9, timeout 1, wrong seat 0. Median time 1.4 s. These are not live timings.
+- **App hand-over:** settings into the panel, seat counts and held seats back to the app, checked against a local copy of the app.
+- **Not run:** 0.10.0 on the live site or on a phone.
+
 ## v0.9.4 — 15 October 2026
 
 - **Phone report (0.9.3, Firefox for Android):**

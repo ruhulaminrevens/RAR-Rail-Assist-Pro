@@ -27,6 +27,8 @@
   const GATE_MS=10000,IGNORED_MS=1500,RECLICK_LIMIT=1;
   // A first seat the site refused, with nothing held: choose again from the same open map, this many times per attempt.
   const REPLAN_LIMIT=2;
+  // A later seat lost to someone else while earlier ones are held: other seats of the same coach, this many times.
+  const REPLACE_LIMIT=4;
   // Live Watch: re-read an open map on DOM changes, at most every WATCH_GAP_MS, at least every WATCH_IDLE_MS.
   const WATCH_GAP_MS=400,WATCH_IDLE_MS=800,WATCH_MAX_MS=120000;
   const fail=(code,message)=>Object.assign(new Error(message),{code});
@@ -405,14 +407,14 @@
         }
       }
       async function selectAndContinue(found){
-      const {trainId,className,group}=found;let snapshot=found.snapshot;
-      const targetCount=group.seats.length;
+      const {trainId,className}=found;let {group,snapshot}=found;
+      let targetCount=group.seats.length;
       if(slotMode||found.index)driver.progress(`${slotMode?A.timeSlot(plan.timeSlot).label:ordinal(found.index)+' পছন্দ'}: ${found.trainName} · ${className}`,'coach_scan');
       if(targetCount<requested)driver.progress(`চেয়েছেন ${requested}টি; আপনার fallback পছন্দ অনুযায়ী পাশাপাশি জোড়াসহ ${targetCount}টি নেওয়া হচ্ছে।`,'fallback_selected');
       T.mark('plan_ready',{trainId,className,targetIndex:found.index,coach:snapshot.coach.name,kind:group.kind,requestedCount:requested,minCount:minimum,targetCount,seats:group.seats.map(s=>s.id),adjacentPairs:group.adjacentPairs,preference:group.preference,tier:group.tier??null,relaxed:!!group.relaxed,spread:!!group.spread});
       driver.found?.({trainId,className,targetIndex:found.index,coach:snapshot.coach.name,seats:group.seats.map(s=>s.id),targetCount,requestedCount:requested});
       const coach=snapshot.coach.name,done=[];
-      const intended=group.seats.map(s=>s.id);
+      let intended=group.seats.map(s=>s.id);
       const assertFamily=items=>{if(plan.mode==='family'&&!group.spread&&!C.familyGroupValid(items,intended,group.pair||intended.slice(0,2),group.maxRows===undefined?seatOpts.maxRows:group.maxRows))throw new Error('Family group layout বদলেছে। No further clicks / Continue.');};
       const validateSelection=()=>{
         assert();const s=timed('adapter.seats',()=>adapter.seats(trainId));
@@ -482,9 +484,31 @@
         T.mark('seat_refused',{seat:seat.id,index:done.length+1,outcome,site_message:!!site,nothing_held:nothingHeld,limited});
         const why=outcome==='taken'?`সাইট ${seat.id}-এর request ফিরিয়ে দিয়েছে; সিটটা এখন অন্য কারো (Booked/In Progress)`:outcome==='ignored'?`সাইট ${seat.id}-এর click নেয়নি (কোনো request যায়নি)`:`সাইট ${seat.id}-এর request ফিরিয়ে দিয়েছে; সিটটা এখনো খালি দেখাচ্ছে`;
         const e=fail('seat_refused',`${why}${site?` (সাইটের বার্তা: ${site})`:''}।${limited?' সাইট কোনো সীমা বা একাধিক tab/browser-এর কথা বলছে, তাই আর চেষ্টা করা হয়নি; সাইটের বার্তা দেখে নিজে পরের ধাপ নিন।':''}${nothingHeld?' কোনো সিট আপনার নামে ধরা নেই।':`${held()} Map দেখে নিজে আরেকটি সিট বেছে Continue করুন, অথবা সিটগুলো ছেড়ে আবার Run দিন।`}`);
-        return Object.assign(e,{seat:seat.id,outcome,safeAfterClick:nothingHeld&&!limited});
+        return Object.assign(e,{seat:seat.id,outcome,limited,safeAfterClick:nothingHeld&&!limited});
       };
-      for(const seat of group.seats){
+      /* The site gave `seat` to someone else while other seats of this group are held. Nothing about it is uncertain (it was
+         never sent, or the site finished the request), so the group is completed from the seats that the same coach shows
+         now, under the same rules. Held seats are never released. False: nothing fits, and the user decides. */
+      const queue=group.seats.slice(),lost=new Set();
+      const replace=seat=>{
+        lost.add(seat.id);
+        if(!done.length||lost.size>REPLACE_LIMIT)return false;
+        const now=attempt(()=>adapter.seats(trainId)),selected=now?.items.filter(s=>s.state==='selected').map(s=>s.id);
+        if(!now||now.coach.name!==coach||now.counts?.pending||selected.length!==done.length||selected.some(id=>!done.includes(id)))return false;
+        for(let target=requested;target>=Math.max(minimum,done.length);target--){
+          const more=C.completeGroup(now.items,done,target,{maxRows:strictRows?seatOpts.maxRows:null,spread:!!group.spread,flex:seatOpts.flex,skip:lost});
+          if(!more)continue;
+          group={...group,pair:more.pair,spread:more.spread,maxRows:strictRows?seatOpts.maxRows:null,relaxed:!strictRows};
+          targetCount=target;intended=[...done,...more.seats.map(s=>s.id)];queue.splice(0,queue.length,...more.seats);snapshot=now;
+          T.mark('seat_replaced',{lost:seat.id,held:done.slice(),next:more.seats.map(s=>s.id),targetCount});
+          driver.progress(`${seat.id} অন্য কেউ নিয়েছে। একই বগিতে বদলি: ${more.seats.map(s=>s.id).join(', ')||'লাগছে না'}`,'seat_selection');
+          driver.found?.({trainId,className,targetIndex:found.index,coach,seats:intended.slice(),targetCount,requestedCount:requested});
+          return true;
+        }
+        return false;
+      };
+      seats:while(queue.length){
+        const seat=queue.shift();
         for(let reclicks=0;;reclicks++){
           await gate(seat);
           // A seat button the site redraws before this click is sent (same seat, still available) is read again and
@@ -496,6 +520,7 @@
             const selected=snapshot.items.filter(s=>s.state==='selected');
             if(selected.length!==done.length||selected.some(s=>!done.includes(s.id)))throw new Error('Seat selection changed outside this run.');
             const candidate=snapshot.items.find(s=>s.id===seat.id);
+            if((!candidate||candidate.state!=='available')&&replace(seat))continue seats;
             if(!candidate||candidate.state!=='available')throw (done.length?new Error(`Seat ${seat.id} is no longer available. No retry was sent.`):fail('seat_gone',`Seat ${seat.id} is no longer available. No retry was sent.`));
             driver.progress(`সিট নির্বাচন: ${seat.id} · ${done.length+1}/${targetCount}`,'seat_selection');
             try{
@@ -507,6 +532,7 @@
             }catch(e){
               // A seat request the site started meanwhile (the user's own click): nothing was sent; wait for it again.
               if(e.code==='site_busy'&&!sent){if(tries>=REDRAW_TRIES)throw fail('not_ready',`সাইটের অন্য seat request চলছিল, তাই ${seat.id}-এ click করা যায়নি।${held()}`);await gate(seat);continue;}
+              if(e.code==='seat_gone'&&!sent&&replace(seat))continue seats;
               if(e.code!=='redraw'||sent)throw e;
               T.mark('control_redrawn',{action:'seat_click',seat:seat.id,tries});
               if(tries>=REDRAW_TRIES)throw fail('not_ready',`সাইট ${seat.id} বারবার নতুন করে আঁকছে, তাই click করা যায়নি।${held()}`);
@@ -518,7 +544,9 @@
           const outcome=await settleSeat(seat);
           if(outcome==='selected')break;
           if(outcome==='ignored'&&reclicks<RECLICK_LIMIT){T.mark('seat_click_ignored',{seat:seat.id,reclicks:reclicks+1});continue;}
-          throw refused(seat,outcome);
+          const refusal=refused(seat,outcome);
+          if(outcome!=='ignored'&&!refusal.limited&&replace(seat))continue seats;
+          throw refusal;
         }
         done.push(seat.id);
       }

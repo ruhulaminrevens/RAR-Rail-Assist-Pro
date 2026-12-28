@@ -8,8 +8,13 @@
   const bootMs=globalThis.performance?.now?.()??0; // ms since this page's navigation started
   const loc=location.protocol==='file:'&&globalThis.RRPractice?.location?globalThis.RRPractice.location:location;
   const C=globalThis.RRCore,A=globalThis.RRAdapter,adapter=A.create({document,location:loc});
-  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.9.4';
+  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.10.0';
   const key=`rarRailAuto2:${loc.hostname}`,stored=(await chrome.storage.local.get(key))[key]||{};
+  /* Choices prepared in the RAR Rail app arrive in the link that opened this page and are used once. They only fill in
+     the panel: the checks below apply to them as to saved choices, and the user still presses Run or Arm. */
+  const L=globalThis.RRAppLink,opened=String(loc.href).includes('#rar=')?loc.href:globalThis.performance?.getEntriesByType?.('navigation')?.[0]?.name;
+  const fromApp=L?.settings(opened,Date.now(),stored.appLinkAt)||null;
+  if(fromApp){Object.assign(stored,L.forPro(fromApp,stored));try{history.replaceState(history.state,'',loc.pathname+loc.search);}catch{}}
   // The disclaimer opt-in is one decision for both official hosts (same railway e-ticket terms), unlike per-host preferences.
   const AGREE_KEY='rarRailAgree',agreeShared=(await chrome.storage.local.get(AGREE_KEY))[AGREE_KEY];
   const cfg={count:2,mode:'prefer_adjacent',advance:true,trainId:'',coach:'auto',includeExtra:false,trip:null,template:null,...stored};
@@ -124,8 +129,9 @@
   <header><div class="brand"><h1>RAR Rail Assist Pro</h1><small>Pro · Smart family booking · ${VERSION}</small></div><button id="collapse" title="ছোট করুন" aria-label="Panel ছোট করুন">−</button></header>
   <div class="body">
   <div class="board" id="board" data-tone="idle"><span class="lamp" aria-hidden="true"></span><div><div id="phase" class="phase">পড়ছি</div><div id="status" class="status" role="status" aria-live="polite">পেজ থেকে তথ্য পড়ছি…</div><div id="retryInfo" class="retry-info" hidden></div></div></div>
-  <div class="card checkout-card" id="checkoutCard" hidden><strong id="checkoutTitle">Checkout পাওয়া গেছে</strong><div id="checkoutSeats" class="status"></div></div>
+  <div class="card checkout-card" id="checkoutCard" hidden><strong id="checkoutTitle">Checkout পাওয়া গেছে</strong><div id="checkoutSeats" class="status"></div><button id="toApp" hidden>সিটের তথ্য RAR Rail app-এ নিন</button></div>
   <div id="bookingSetup">
+  <p class="note" id="appNote" role="status" hidden></p>
   <div class="card journey"><p class="trip" id="trip">সাইটের journey পূরণ করুন</p><div class="row"><label>যাত্রার তারিখ<input id="date" type="date"></label><label>Class<select id="className"></select></label></div><p class="muted" id="pageState"></p></div>
   <label>ট্রেন<select id="train"><option value="">সাইটে Search Trains দিন</option></select></label>
   <div id="slotBox"><div class="slots" role="group" aria-label="From station থেকে ছাড়ার সময়">${A.TIME_SLOTS.map(s=>`<button type="button" data-slot="${s.id}" aria-pressed="false">${s.label}</button>`).join('')}</div><p class="note" id="slotNote">From station থেকে এই সময়ে ছাড়া যেকোনো ট্রেন · Stop না চাপা পর্যন্ত Retry</p></div>
@@ -150,6 +156,7 @@
   <label hidden>সিটের নিয়ম<select id="mode"><option value="solo">একক সিট</option><option value="family">পরিবারের সিট</option></select></label>
   <details class="fold" id="armBox"><summary>নির্দিষ্ট সময়ে চালান</summary><div class="row"><label>Release date<input id="releaseDate" type="date"></label><label>সময় · Bangladesh<input id="releaseTime" type="time" step="1" value="08:00:00"></label></div><div id="clock" class="clock">—:—:—</div><ul class="checklist" id="checklist"></ul><button id="arm" class="primary">Arm once</button></details>
   <div class="row tools"><button id="read">পেজ আবার পড়ুন</button><button id="preview">সিট Preview</button></div>
+  <div class="row tools"><button id="counts" title="এই পাতার প্রতিটি ট্রেন ও class-এর online সিট-সংখ্যা app-এর ব্রেক জার্নি পাতায় যাবে।">সিট-সংখ্যা RAR Rail app-এ নিন</button></div>
   </div>
   <details class="fold help"><summary>সাহায্য ও diagnostics</summary><p class="note">Preview-এর জন্য class-এর Book Now চাপুন। Diagnostics-এ route/seat context থাকতে পারে।</p><span class="note" id="keysNote" style="display:block">Shortcut: Alt+Shift+R = Run · Alt+Shift+S = Stop · Alt+Shift+H = panel। বদলাতে chrome://extensions/shortcuts।</span><button id="diagnostics">Save diagnostics</button><button id="timing">Save timing</button><button id="reset">পছন্দ Reset</button></details>
   <div class="actionbar row" id="actionbar"><button id="run" class="primary" title="Shortcut: Alt+Shift+R">এখন Run করুন</button><button id="stop" class="danger">Stop / Esc</button></div>
@@ -168,7 +175,7 @@
     currentPhase='needs_user';$('phase').textContent=phaseLabels.needs_user;$('status').classList.remove('error');
     $('status').textContent=$('miniText').textContent='RAR Rail Assist Pro update বা Reload হয়েছে। নতুন version চালাতে এই tab Refresh করুন।';
     $('board').dataset.tone=$('mini').dataset.tone='wait';
-    for(const e of shadow.querySelectorAll('input,select,[data-slot],#run,#arm,#read,#preview,#reset,#stop,#miniAction,#miniStop,#seatPicker button,#diagnostics,#timing'))e.disabled=true;
+    for(const e of shadow.querySelectorAll('input,select,[data-slot],#run,#arm,#read,#preview,#counts,#reset,#stop,#miniAction,#miniStop,#seatPicker button,#diagnostics,#timing'))e.disabled=true;
   }
   const collapsed=value=>$('wrap').classList.toggle('collapsed',value);
   if(host.hasAttribute('data-phone'))collapsed(true);
@@ -346,10 +353,10 @@
     // All selected seats are always in one coach; only the count can be lowered, and only if the user allows it.
     $('retryNote').textContent=cfg.count===1?'লক্ষ্য: ১টি available সিট। ভালো সাধারণ সারি আগে; অন্য কোনো সিট না থাকলে end/gap সারিও নেওয়া যাবে।':cfg.minCount<cfg.count?`সব সিট সবসময় একই বগিতে${cfg.strictRows?' কাছাকাছি সারিতে':''}, কখনো দুই বগিতে ভাগ হয় না। ${cfg.count}টি একসাথে না পেলে একই বগিতে কমপক্ষে ${cfg.minCount}টি নিয়ে Continue দেবে।`:`লক্ষ্য: ${cfg.count}টি সিটই, সবগুলো একই বগিতে${cfg.strictRows?' কাছাকাছি সারিতে':''}, পাশাপাশি জোড়াসহ${cfg.strictRows?'':' (আগে কাছাকাছি সারি, না পেলে বাকি সিট বগির যেকোনো জায়গায়)'}। কম নেবে না${retryEnabled()?'; না পাওয়া পর্যন্ত Auto Retry খুঁজবে।':'।'}`;
     $('bookingSetup').hidden=atCheckout();$('checkoutCard').hidden=!atCheckout();$('actionbar').hidden=atCheckout();
-    if(atCheckout()){const c=checkoutState();$('checkoutTitle').textContent=c.title;$('checkoutSeats').textContent=c.message;}
+    if(atCheckout()){const c=checkoutState();$('checkoutTitle').textContent=c.title;$('checkoutSeats').textContent=c.message;$('toApp').hidden=!L?.resultLink(c,Date.now());}
     const locked=busy||pending||finishing;
     const isBlocked=blockedControls();
-    for(const e of shadow.querySelectorAll('input,select,[data-slot],#seatPicker button,#run,#arm,#read,#preview,#reset'))e.disabled=locked||isBlocked;
+    for(const e of shadow.querySelectorAll('input,select,[data-slot],#seatPicker button,#run,#arm,#read,#preview,#counts,#reset'))e.disabled=locked||isBlocked;
     $('autoAgree').disabled=locked; // must stay usable while the disclaimer itself is the blocker
     $('autoRetry').disabled=locked||isBlocked||slotMode();
     $('strictRows').disabled=locked||isBlocked||cfg.count===1;$('flexSeats').disabled=locked||isBlocked;
@@ -677,6 +684,20 @@
   }catch(e){info(e.message,true);}};
   $('reset').onclick=async()=>{clearPreview();if(!alive()){retire();return;}await chrome.storage.local.set({[AGREE_KEY]:{on:false,at:Date.now()}});await chrome.storage.local.remove(key);loc.reload();};
   $('releaseDate').value=new Date(Date.now()+21600000).toISOString().slice(0,10);
+  if(fromApp){
+    $('appNote').hidden=false;$('appNote').textContent='RAR Rail app-এর settings বসানো হয়েছে। মিলিয়ে দেখে Run বা Arm দিন।';
+    if(fromApp.release){$('releaseDate').value=fromApp.release.date;$('releaseTime').value=`${fromApp.release.time}:00`;if(releaseCheck().ok)$('armBox').open=true;}
+    collapsed(false);persist().catch(()=>{});
+  }
+  // Both open the app in a new tab, with the data only in the part of the link that is not sent to a server.
+  const openApp=link=>globalThis.open(link,'_blank','noopener');
+  $('toApp').onclick=()=>{const link=L?.resultLink(checkoutState(),Date.now());if(link)openApp(link);};
+  $('counts').onclick=()=>{
+    const rows=(attempt(()=>adapter.trains())||[]).flatMap(t=>[...new Set([...t.card.querySelectorAll('span.seat-class-name')].map(e=>A.norm(e.textContent)))].map(name=>{
+      const i=attempt(()=>adapter.classInfo(t.id,name));return [t.id,name,i?.online??(i?.noSeat?0:null)];}));
+    const link=L?.countsLink(attempt(()=>adapter.journey())?.trip,rows,Date.now());
+    if(link)openApp(link);else info('এই পাতায় সিট-সংখ্যা পাওয়া যায়নি। আগে সাইটে Search Trains দিন।',true);
+  };
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(busy||pending))finish('Stopped with Esc. সাইটের selected সিট নিজে দেখুন।',false,true);});
   document.addEventListener('visibilitychange',()=>{
     if(document.visibilityState!=='hidden'){if(paused)resumeRetry();return;}
