@@ -286,6 +286,30 @@
     const rowOf=seatRows(items,median(items.map(s=>s.h))),rows=group.map(s=>rowOf.get(s.id));
     return Math.max(...rows)-Math.min(...rows)<maxRows;
   }
+  /* Some seats of a group are already held and another one was lost to someone else. The best seats in the same coach that
+     bring the held ones up to `target`, or null. Same rules as a new group: one adjacent pair (unless `spread`), rows
+     within maxRows when set, no front/back rows unless `flex`. `skip` holds seats that were already lost. */
+  function completeGroup(items,held,target,{maxRows=null,spread=false,flex=false,skip=new Set()}={}) {
+    const need=target-held.length,mine=items.filter(s=>held.includes(s.id));
+    if(need<0||mine.length!==held.length||!mine.length)return null;
+    const h=median(items.map(s=>s.h)),w=median(items.map(s=>s.w)),layout=seatLayout(items,h),rows=rowPreference(layout,h);
+    const pairs=adjacentPairs(items).map(p=>p.map(s=>s.id)),d=s=>Math.min(...mine.map(m=>Math.abs(m.y-s.y)/h*2+Math.abs(m.x-s.x)/w));
+    const pool=items.filter(s=>s.state==='available'&&!skip.has(s.id)&&(flex||!rows.end(s))).sort((a,b)=>d(a)-d(b)||a.id.localeCompare(b.id));
+    const free=new Set(pool.map(s=>s.id)),near=new Set(pool.slice(0,12));
+    if(need>1)for(const p of pairs.filter(p=>p.every(id=>free.has(id))).slice(0,30))for(const s of pool)if(p.includes(s.id)&&near.size<24)near.add(s);
+    const list=[...near];let best=null;
+    const visit=(from,picked)=>{
+      if(picked.length<need){for(let i=from;i<list.length;i++)visit(i+1,[...picked,list[i]]);return;}
+      const group=[...mine,...picked],ids=new Set(group.map(s=>s.id)),pair=pairs.find(p=>p.every(id=>ids.has(id)));
+      if(!pair&&!spread)return;
+      const at=group.map(s=>layout.rowOf.get(s.id)),apart=Math.max(...at)-Math.min(...at);
+      if(maxRows&&apart>=maxRows)return;
+      const score=[pair?0:1,apart<2?0:1,picked.reduce((t,s)=>t+rows.risk(s),0),picked.reduce((t,s)=>t+d(s),0)];
+      if(!best||score.some((v,i)=>v<best.score[i]&&score.slice(0,i).every((x,j)=>x===best.score[j])))best={score,seats:picked,pair:pair||[],spread:!pair};
+    };
+    visit(0,[]);
+    return best;
+  }
   function dhakaTime(date,time) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}(:\d{2})?$/.test(time)) throw new Error('Enter a release date and time.');
     const value = `${date}T${time.length===5?time+':00':time}+06:00`;
@@ -317,7 +341,7 @@
   function isProtectedAction(text) {
     return /\b(pay|payment|confirm|purchase now|login|log in|sign in|agree|accept|otp|captcha|verify|refund|cancel ticket)\b|পেমেন্ট|পরিশোধ|শর্ত|ওটিপি|ক্যাপচা/i.test(norm(text));
   }
-  const api = {norm,quantity,seatRange,chooseSeatRange,chooseSeats,adjacentPairs,familyPairValid,familyGroupValid,dhakaTime,serverOffset,gate,isProtectedAction};
+  const api = {norm,quantity,seatRange,chooseSeatRange,chooseSeats,adjacentPairs,familyPairValid,familyGroupValid,completeGroup,dhakaTime,serverOffset,gate,isProtectedAction};
   root.RRCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

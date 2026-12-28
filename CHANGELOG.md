@@ -1,5 +1,20 @@
 # Version history
 
+## 0.10.0 — RAR Rail app hand-over; replacement for a lost seat · 28 December 2026
+
+### Added
+- **Settings from the RAR Rail app:** the app opens the official search page with the preferences in the address fragment (`#rar=…`). The panel validates and fills them. A link works once, for at most 24 hours. It never starts Run or Arm and never turns on the I AGREE option.
+- **Results to the app:** a button on the checkout card opens the app with the held seats, and one in the panel opens it with the online seat counts. Both open only when pressed, and carry no login, passenger or payment data.
+- **Replacement seat:** when a seat is lost to someone else after others are already held, the best remaining seat in the same coach completes the group (at most 4 replacements). Held seats are never released. A click the site ignored, or a message naming a limit, still stops the run.
+
+### Unchanged
+- Permissions (`storage` only). Login, OTP, CAPTCHA, passenger details and payment stay with the user.
+
+### Validation
+- 358 tests.
+- Mock portal in Chromium with simulated delays and competing buyers, 96 runs: the full group was held in 86 (77 before this change). No wrong seat.
+- Not yet run on the live site.
+
 ## 0.9.4 — Auto Retry on Firefox for Android: default official search route · 15 October 2026
 
 The user's first phone run (Firefox for Android, 0.9.3) stopped after attempt 1 with "Open one normal official train search first so its route can be recognised". The results page had been reached without the route in the address bar, so no search template was learned and Auto Retry could not build its fresh-search URL.
