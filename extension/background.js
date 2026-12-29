@@ -100,6 +100,61 @@ async function timingMessage(message,sender,lock){
   return {ok:true,claimed:rec.status==='handoff',expected:rec.expected||null};
 }
 
+/* The RAR Rail app: a window that the user linked asks here for its Run and Stop, and reports its status. The key stays in
+   this worker's storage and goes only to the app. No cookies, no page content; see SECURITY.md. */
+const APP_API='https://rail.freebangla.com/api/window/',LINK_KEY='rarRailApp',MANIFEST=()=>{try{return api.runtime.getManifest().version;}catch{return null;}};
+const appRunKey=id=>`railAppRun:${id}`;
+let appTab=null; // of several railway tabs in one profile only one speaks: the running one, else a visible one
+async function appCall(path,body){
+  const r=await fetch(APP_API+path,{method:'POST',credentials:'omit',cache:'no-store',headers:{'content-type':'text/plain'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+  return {status:r.status,data:await r.json().catch(()=>({}))};
+}
+async function appMessage(message,sender){
+  const tab=sender.tab.id,link=(await api.storage.local.get(LINK_KEY))[LINK_KEY],shown=link&&{number:link.number,owner:link.owner};
+  if(message.type==='app_wait'){await new Promise(r=>setTimeout(r,Math.max(0,Math.min(20000,Number(message.ms)||0))));return {ok:true};}
+  if(message.type==='app_status')return {ok:true,link:shown||null};
+  if(message.type==='app_link'){
+    if(!/^[A-Za-z0-9_-]{43}$/.test(String(message.code)))return {ok:false};
+    const {status,data}=await appCall('link',{code:message.code,confirm:message.confirm===true});
+    if(status!==200)return {ok:false,expired:status===404};
+    const found={number:Number(data.number),owner:String(data.owner||'').slice(0,60)};
+    if(message.confirm===true)await api.storage.local.set({[LINK_KEY]:{...found,token:String(data.token)}});
+    return {ok:true,link:found};
+  }
+  if(!link)return {ok:false,unlinked:true};
+  if(message.type==='app_unlink'){await appCall('leave',{token:link.token}).catch(()=>{});await api.storage.local.remove(LINK_KEY);return {ok:true};}
+  if(message.type==='app_place')return placeWindow(sender.tab,message);
+  if(message.type==='app_take'){
+    const {data}=await appCall('take',{token:link.token,id:String(message.id)});
+    if(data.taken&&typeof message.sig==='string')await api.storage.session.set({[appRunKey(tab)]:{id:message.id,sig:message.sig}});
+    return {ok:true,taken:data.taken===true};
+  }
+  const {sig,...state}=message.state||{},rank=state.busy||state.held?2:state.visible?1:0,now=Date.now();
+  if(appTab&&appTab.tab!==tab&&now-appTab.at<75000&&appTab.rank>=rank)return {ok:false,wait:15000};
+  appTab={tab,rank,at:now};
+  const run=(await api.storage.session.get(appRunKey(tab)))[appRunKey(tab)];
+  const {status,data}=await appCall('sync',{token:link.token,version:MANIFEST(),state:{...state,run:run&&run.sig===sig?run.id:null}});
+  if(status===401){await api.storage.local.remove(LINK_KEY);return {ok:false,unlinked:true};}
+  return status===200?{ok:true,...data}:{ok:false,wait:60000};
+}
+/* Several family windows run at once only while each can be seen, so each takes its part of the screen: 2 side by side,
+   3 or 4 in a 2 × 2 grid. One window alone just comes to the front. Firefox for Android has no windows. */
+async function placeWindow(tab,{index,of,area}){
+  if(!api.windows?.update)return {ok:false};
+  await api.tabs.update(tab.id,{active:true});
+  const nums=area&&['left','top','width','height'].every(k=>Number.isFinite(area[k]));
+  if(of>1&&nums){
+    const rows=of>2?2:1,width=Math.floor(area.width/2),height=Math.floor(area.height/rows);
+    await api.windows.update(tab.windowId,{state:'normal'});
+    await api.windows.update(tab.windowId,{left:area.left+(index%2)*width,top:area.top+Math.floor(index/2)*height,width,height});
+    await api.windows.update(tab.windowId,{focused:true});
+  }else{
+    const w=await api.windows.get(tab.windowId);
+    await api.windows.update(tab.windowId,{focused:true,...(w.state==='minimized'?{state:'normal'}:{})});
+  }
+  return {ok:true};
+}
+
 function searchIdentity(value){
   try { const u=new URL(value);if(!allowed(value)||u.pathname!=='/booking/train/search')return null;
     const keys=['fromcity','tocity','doj','class'];if(!keys.every(k=>u.searchParams.has(k)))return null;
@@ -112,6 +167,11 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
     if (!api.commands?.getAll) { reply({ok:false}); return; }
     api.commands.getAll().then(list => reply({ok:true,commands:list.filter(c=>COMMANDS.includes(c.name)).map(c=>({name:c.name,shortcut:String(c.shortcut||'')}))}))
       .catch(() => reply({ok:false}));
+    return true;
+  }
+  // Not in the queue below: a slow network must not hold up the run lock.
+  if (['app_wait','app_status','app_link','app_unlink','app_place','app_take','app_sync'].includes(message?.type) && allowed(sender.url) && sender.tab?.id !== undefined) {
+    appMessage(message, sender).then(reply, () => reply({ok:false}));
     return true;
   }
   if (!allowed(sender.url) || sender.tab?.id === undefined || ![...timingTypes,'run_status_get','run_status_save','run_status_clear','acquire','heartbeat','release','navigate','claim_navigation'].includes(message?.type)) return;
@@ -173,11 +233,13 @@ api.commands?.onCommand.addListener((command, tab) => {
   api.tabs.query({active:true,lastFocusedWindow:true}).then(([t]) => { if (t?.id !== undefined) forward(t.id); }).catch(()=>{});
 });
 api.tabs.onRemoved.addListener(tabId => {
+  if(appTab?.tab===tabId)appTab=null;
   queue = queue.catch(()=>{}).then(async()=>{
     const {railRunLock:lock} = await api.storage.session.get('railRunLock');
     if (lock?.tabId === tabId) await api.storage.session.remove('railRunLock');
     await api.storage.session.remove(timingKey(tabId));
     await api.storage.session.remove(statusKey(tabId));
+    await api.storage.session.remove(appRunKey(tabId));
   });
 });
 

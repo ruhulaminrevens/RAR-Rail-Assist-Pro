@@ -1,9 +1,9 @@
 # Architecture — RAR Rail Assist Pro v0.9.3
 
-A Manifest V3 extension with no build step. The five content scripts are injected in this order on the two official hosts
-(`document_idle`, top frame only): `timing.js → core.js → site-adapter.js → engine.js → assistant.js`. A service worker
+A Manifest V3 extension with no build step. The content scripts are injected in this order on the two official hosts
+(`document_idle`, top frame only): `timing.js → app-link.js → app-run.js → core.js → site-adapter.js → engine.js → assistant.js`. A service worker
 (`background.js`) owns all cross-page state and forwards keyboard commands. The only permission is `storage`. The only
-network request the extension makes itself is the Arm clock reading: cookie-less `HEAD` requests to the same official
+network requests the extension makes itself are the app link (below, only after the user linked the window) and the Arm clock reading: cookie-less `HEAD` requests to the same official
 site, of which only the `Date` header is read.
 
 ## Modules
@@ -105,10 +105,20 @@ Outcomes are kept separate on purpose: *seat acknowledged*, *selection verified*
 
 Closing a tab removes its lock (if it owns it), its status and its timing record.
 
+## App link (v0.12.0)
+
+One browser profile is one window of the family. The app gives a one-time code in `#rarlink=`; the panel shows whose app it
+is and links only after the user agrees. The worker keeps the key (`local`: `rarRailApp`) and never hands it to the page.
+`app-run.js` then loops: `app_sync` (send the state, get `command`, `stop` and `next`) → `app_wait`. Waiting is done in the
+worker because Chrome slows timers in hidden tabs. `app_take` claims a command; the server gives it to one tab only, once,
+within 60 s. A Run for later is held in the page and armed 150 s before the release. `app_place` puts the windows of
+several IDs side by side, since a hidden tab stops a Run. `session`: `railAppRun:<tabId>` ties the state to the app's Run.
+
 ## Messages (content script → background)
 
 `acquire`, `heartbeat`, `release`, `navigate`, `claim_navigation`, `run_status_get|save|clear`,
-`timing_save`, `timing_prepare`, `timing_dispatch`, `timing_claim`, `timing_cancel`, `timing_export`, `commands_get`.
+`timing_save`, `timing_prepare`, `timing_dispatch`, `timing_claim`, `timing_cancel`, `timing_export`, `commands_get`,
+`app_status`, `app_link`, `app_unlink`, `app_sync`, `app_wait`, `app_take`, `app_place`.
 Background → content script: `toggle` (toolbar icon) and `command` (keyboard shortcut).
 Every message is accepted only from the two allowed HTTPS hosts and only with a real `sender.tab.id`.
 

@@ -1,5 +1,11 @@
 # Validation
 
+## v0.12.0 — 29 December 2026
+
+- **Automated:** 384 tests pass (`tests/app-run.test.cjs` for the app link).
+- **Mock portal:** two Chromium profiles with the unpacked extension and a local copy of the app. Linking, one Run for both, windows side by side, held seats shown in the app, Stop during Auto Retry, and a Run set for a later minute all worked.
+- **Not run:** 0.12.0 on the live site; windows covered by another window on Windows; several monitors.
+
 ## v0.11.0 — 28 December 2026
 
 - **Automated:** 374 tests pass, including the coaches of the user's screenshots and four IDs in one coach choosing 16 different seats.

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RAR Rail Assist Pro",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Personal railway assistant: 1 seat or 2–4 family seats in one coach, a specific train or departure-time Auto, with Auto Retry. Uses the normal site checkout.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -52,6 +52,7 @@
       "js": [
         "timing.js",
         "app-link.js",
+        "app-run.js",
         "core.js",
         "site-adapter.js",
         "engine.js",

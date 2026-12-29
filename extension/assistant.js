@@ -8,7 +8,7 @@
   const bootMs=globalThis.performance?.now?.()??0; // ms since this page's navigation started
   const loc=location.protocol==='file:'&&globalThis.RRPractice?.location?globalThis.RRPractice.location:location;
   const C=globalThis.RRCore,A=globalThis.RRAdapter,adapter=A.create({document,location:loc});
-  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.11.0';
+  const VERSION=(()=>{try{return chrome.runtime.getManifest?.().version;}catch{return null;}})()||'0.12.0';
   const key=`rarRailAuto2:${loc.hostname}`,stored=(await chrome.storage.local.get(key))[key]||{};
   /* Choices prepared in the RAR Rail app arrive in the link that opened this page and are used once. They only fill in
      the panel: the checks below apply to them as to saved choices, and the user still presses Run or Arm. */
@@ -129,10 +129,11 @@
   </style><div id="wrap">
   <div id="mini" class="mini" data-tone="idle"><button id="expand" title="Panel খুলুন"><span id="miniText">RAR Rail Assist Pro</span></button><button id="miniAction">Run</button><button id="miniStop">Stop</button></div>
   <section class="panel" aria-label="RAR Rail Assist Pro">
-  <header><div class="brand"><h1>RAR Rail Assist Pro</h1><small>Pro · Smart family booking · ${VERSION}</small></div><button id="collapse" title="ছোট করুন" aria-label="Panel ছোট করুন">−</button></header>
+  <header><div class="brand"><h1>RAR Rail Assist Pro</h1><small id="brandLine">Pro · Smart family booking · ${VERSION}</small></div><button id="collapse" title="ছোট করুন" aria-label="Panel ছোট করুন">−</button></header>
   <div class="body">
   <div class="board" id="board" data-tone="idle"><span class="lamp" aria-hidden="true"></span><div><div id="phase" class="phase">পড়ছি</div><div id="status" class="status" role="status" aria-live="polite">পেজ থেকে তথ্য পড়ছি…</div><div id="retryInfo" class="retry-info" hidden></div></div></div>
   <div class="card checkout-card" id="checkoutCard" hidden><strong id="checkoutTitle">Checkout পাওয়া গেছে</strong><div id="checkoutSeats" class="status"></div><button id="toApp" hidden>সিটের তথ্য RAR Rail app-এ নিন</button></div>
+  <div class="card summary" id="linkCard" role="group" aria-label="RAR Rail app-এর সাথে যুক্ত করা" hidden><p class="status" id="linkText"></p><div class="row" style="margin-top:8px"><button id="linkYes" class="primary">যুক্ত করুন</button><button id="linkNo">না</button></div></div>
   <div id="bookingSetup">
   <p class="note" id="appNote" role="status" hidden></p>
   <div class="card journey"><p class="trip" id="trip">সাইটের journey পূরণ করুন</p><div class="row"><label>যাত্রার তারিখ<input id="date" type="date"></label><label>Class<select id="className"></select></label></div><p class="muted" id="pageState"></p></div>
@@ -162,7 +163,7 @@
   <div class="row tools"><button id="read">পেজ আবার পড়ুন</button><button id="preview">সিট Preview</button></div>
   <div class="row tools"><button id="counts" title="এই পাতার প্রতিটি ট্রেন ও class-এর online সিট-সংখ্যা app-এর ব্রেক জার্নি পাতায় যাবে।">সিট-সংখ্যা RAR Rail app-এ নিন</button></div>
   </div>
-  <details class="fold help"><summary>সাহায্য ও diagnostics</summary><p class="note">Preview-এর জন্য class-এর Book Now চাপুন। Diagnostics-এ route/seat context থাকতে পারে।</p><span class="note" id="keysNote" style="display:block">Shortcut: Alt+Shift+R = Run · Alt+Shift+S = Stop · Alt+Shift+H = panel। বদলাতে chrome://extensions/shortcuts।</span><button id="diagnostics">Save diagnostics</button><button id="timing">Save timing</button><button id="reset">পছন্দ Reset</button></details>
+  <details class="fold help"><summary>সাহায্য ও diagnostics</summary><p class="note" id="linkState" hidden><span></span> <button id="unlink">App থেকে বিচ্ছিন্ন করুন</button></p><p class="note">Preview-এর জন্য class-এর Book Now চাপুন। Diagnostics-এ route/seat context থাকতে পারে।</p><span class="note" id="keysNote" style="display:block">Shortcut: Alt+Shift+R = Run · Alt+Shift+S = Stop · Alt+Shift+H = panel। বদলাতে chrome://extensions/shortcuts।</span><button id="diagnostics">Save diagnostics</button><button id="timing">Save timing</button><button id="reset">পছন্দ Reset</button></details>
   <div class="actionbar row" id="actionbar"><button id="run" class="primary" title="Shortcut: Alt+Shift+R">এখন Run করুন</button><button id="stop" class="danger">Stop / Esc</button></div>
   </div></section></div>`;
   document.documentElement.append(host);
@@ -173,7 +174,7 @@
   const persist=()=>{if(!alive()){retire();return Promise.resolve();}try{return chrome.storage.local.set({[key]:cfg});}catch{retire();return Promise.resolve();}};
   const send=message=>{if(!alive()){retire();return Promise.reject(new Error('Extension context invalidated.'));}try{return chrome.runtime.sendMessage({...message,doc:DOC});}catch(e){retire();return Promise.reject(e);}};
   function retire(){
-    if(retired)return;retired=true;++epoch;busy=false;pending=false;paused=null;
+    if(retired)return;retired=true;app?.end();++epoch;busy=false;pending=false;paused=null;
     clearTimeout(timer);clearTimeout(retryTimer);clearInterval(heartbeat);clearTimeout(scanTimer);try{pageObserver?.disconnect();}catch{}
     try{for(const wake of [...waitCancels])wake();}catch{}
     currentPhase='needs_user';$('phase').textContent=phaseLabels.needs_user;$('status').classList.remove('error');
@@ -184,10 +185,11 @@
   const collapsed=value=>$('wrap').classList.toggle('collapsed',value);
   if(host.hasAttribute('data-phone'))collapsed(true);
   try{narrow?.addEventListener?.('change',place);}catch{}
+  let lastInfo={message:'',error:false},app=null; // app: the link with the RAR Rail app, see app-run.js
   const phaseLabels={ready:'প্রস্তুত',armed:'সময়ের অপেক্ষা',train_search:'ট্রেন খোঁজা',coach_scan:'বগি যাচাই',fallback_selected:'Fallback',seat_selection:'সিট নির্বাচন',selection_confirmed:'সিট যাচাই',continue_dispatched:'Continue পাঠানো',checkout_observed:'Checkout দেখা গেছে',completed:'সম্পন্ন',error:'থেমেছে',cancelled:'বন্ধ করা হয়েছে',retry_wait:'আবার চেষ্টা',paused:'বিরতি',needs_user:'আপনার ধাপ',watching:'নজর রাখছি'};
   const toneOf=phase=>['error','cancelled'].includes(phase)?'stop':['armed','retry_wait','paused','needs_user'].includes(phase)?'wait':phase==='ready'?'idle':'go';
   const info=(message,error=false,phase)=>{if(phase)currentPhase=phase;$('phase').textContent=phaseLabels[currentPhase]||currentPhase;$('status').textContent=message;$('status').classList.toggle('error',error);
-    const tone=error?'stop':toneOf(currentPhase);$('board').dataset.tone=tone;$('mini').dataset.tone=tone;$('miniText').textContent=message.split('\n')[0];};
+    const tone=error?'stop':toneOf(currentPhase);$('board').dataset.tone=tone;$('mini').dataset.tone=tone;$('miniText').textContent=message.split('\n')[0];lastInfo={message,error};app?.push();};
   const attempt=fn=>{try{return fn();}catch{return null;}};
   const clearPreview=()=>{for(const [e,a,b]of outlines){e.style.outline=a;e.style.outlineOffset=b;}outlines=[];};
   function options(el,items,value){
@@ -703,8 +705,54 @@
     const link=L?.countsLink(attempt(()=>adapter.journey())?.trip,rows,Date.now());
     if(link)openApp(link);else info('এই পাতায় সিট-সংখ্যা পাওয়া যায়নি। আগে সাইটে Search Trains দিন।',true);
   };
+  /* Runs started from the RAR Rail app. The app only fills in the panel and presses its Run, Arm or Stop. */
+  function appState(){
+    const checkout=atCheckout()?attempt(checkoutState):null;
+    return {phase:currentPhase,busy:busy||pending||finishing,error:lastInfo.error,visible:document.visibilityState!=='hidden',message:lastInfo.message.slice(0,300),
+      held:checkout&&L.held(checkout),sig:L.sigOf(cfg.trainId,cfg.trip)};
+  }
+  const visibleSoon=()=>document.visibilityState!=='hidden'?Promise.resolve():new Promise(done=>{
+    const end=()=>{clearTimeout(id);document.removeEventListener('visibilitychange',end);done();},id=setTimeout(end,4000);document.addEventListener('visibilitychange',end);});
+  async function runFromApp(command,scheduled){
+    if(atCheckout()){info(`${checkoutText}\nApp-এর নতুন Run এখানে চলবে না। আগে এই booking শেষ করুন, বা Search পাতায় ফিরুন।`,true,'needs_user');return;}
+    const s=globalThis.screen;
+    await send({type:'app_place',...command.place,area:s?{left:s.availLeft||0,top:s.availTop||0,width:s.availWidth,height:s.availHeight}:null}).catch(()=>{});
+    await visibleSoon();if(retired||busy||pending||finishing)return;
+    await scan();
+    Object.assign(cfg,L.forPro(command.settings,cfg),{trip:{...command.trip}});
+    cfg.mode=cfg.count===1?'solo':'family';cfg.lane=C.laneOf(cfg.lane);lastRunResult=null;
+    if(command.settings.release){$('releaseDate').value=command.settings.release.date;$('releaseTime').value=`${command.settings.release.time}:00`;}
+    $('appNote').hidden=false;$('appNote').textContent='RAR Rail app থেকে Run শুরু হয়েছে। থামাতে app-এ বা এখানে Stop চাপুন।';
+    lastOptions='';await scan();await start(scheduled);
+  }
+  if(L&&globalThis.RRAppRun){
+    const lineWithout=$('brandLine').textContent;
+    app=globalThis.RRAppRun.create({send,state:appState,run:runFromApp,
+      stop:()=>{if(busy||pending)finish('RAR Rail app থেকে থামানো হয়েছে। Selected সিট থাকলে সাইটে দেখে পরের ধাপ নিন।',false,true);},
+      hold:command=>{if(!busy&&!pending&&!atCheckout())info(`App থেকে Run ঠিক করা আছে: ${command.settings.release?.time||''}-টায় টিকিট খুললে নিজে শুরু হবে।\nএই window খোলা, login করা আর PC চালু রাখুন।`,false,'armed');},
+      changed:link=>{$('brandLine').textContent=link?`${lineWithout} · ID ${link.number}`:lineWithout;$('linkState').hidden=!link;
+        if(link)$('linkState').firstElementChild.textContent=`${link.owner}-এর RAR Rail app-এ ফ্যামিলি ID ${link.number} হিসেবে যুক্ত। App থেকে এখানে Run আর Stop দেওয়া যায়।`;}});
+    $('unlink').onclick=async()=>{$('unlink').disabled=true;await send({type:'app_unlink'}).catch(()=>{});$('unlink').disabled=false;app.push();$('linkState').hidden=true;$('brandLine').textContent=lineWithout;};
+    // Any website can open such a link, so the window is linked only after the user has read whose app it is and agreed.
+    const offerLink=async address=>{
+      const code=globalThis.RRAppRun.linkCode(address);if(!code)return;
+      try{history.replaceState(history.state,'',loc.pathname+loc.search);}catch{}
+      const found=await send({type:'app_link',code}).catch(()=>null);
+      collapsed(false);$('linkCard').hidden=false;$('linkYes').hidden=!found?.ok;$('linkNo').textContent=found?.ok?'না':'ঠিক আছে';
+      $('linkText').textContent=found?.ok?`এই window-টি ${found.link.owner}-এর RAR Rail app-এ ফ্যামিলি ID ${found.link.number} হিসেবে যুক্ত করবেন? এরপর ওই app থেকে এখানে Run আর Stop দেওয়া যাবে। Login, OTP আর payment আপনার হাতেই থাকবে।`
+        :found?.expired?'এই link-এর সময় শেষ বা এটা আগেই ব্যবহার হয়েছে। App থেকে নতুন link নিন।':'RAR Rail app-এ পৌঁছানো যায়নি। Internet দেখে link-টা আবার খুলুন।';
+      $('linkNo').onclick=()=>{$('linkCard').hidden=true;};
+      $('linkYes').onclick=async()=>{
+        $('linkYes').disabled=true;const r=await send({type:'app_link',code,confirm:true}).catch(()=>null);$('linkYes').disabled=false;
+        if(r?.ok){$('linkCard').hidden=true;app.begin(r.link);return;}
+        $('linkText').textContent='যুক্ত করা যায়নি। App থেকে নতুন link নিন।';$('linkYes').hidden=true;$('linkNo').textContent='ঠিক আছে';};
+    };
+    offerLink(String(loc.href).includes('#rarlink=')?loc.href:globalThis.performance?.getEntriesByType?.('navigation')?.[0]?.name);
+    addEventListener('hashchange',()=>offerLink(loc.href)); // the link pasted into a tab that already shows this page
+  }
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(busy||pending))finish('Stopped with Esc. সাইটের selected সিট নিজে দেখুন।',false,true);});
   document.addEventListener('visibilitychange',()=>{
+    app?.push();
     if(document.visibilityState!=='hidden'){if(paused)resumeRetry();return;}
     if(navigating||continueSent||!(busy||pending)||paused||finishing)return;
     if(busy&&activeRetry&&retryTimer&&retryPlan){pauseRetry(retryPlan);return;} // between attempts
@@ -737,5 +785,6 @@
   else if(!atCheckout()&&claim?.reason){currentPhase='error';lastRunResult={message:claim.reason,error:true,phase:'error',outcome:'error',finishedAt:Date.now()};info(claim.reason,true,'error');await send({type:'run_status_save',status:lastRunResult}).catch(()=>{});render();}
   else if(!atCheckout()){const restored=await send({type:'run_status_get'}).catch(()=>null);if(restored?.status){lastRunResult=restored.status;currentPhase=restored.status.phase||restored.status.outcome||'error';info(restored.status.message,!!restored.status.error,currentPhase);render();}}
   if(!busy)scan();
+  app?.start(); // only now is it known whether this page continues a Run
 })().catch(error=>{console.warn('RAR Rail Assist Pro:',error.message);});
 

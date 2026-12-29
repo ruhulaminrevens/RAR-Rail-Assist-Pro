@@ -1,7 +1,8 @@
 /* Hand-over between the RAR Rail app (rail.freebangla.com) and this panel. The data travels in the part of the link
    after '#', which browsers never send to a server. Pure functions; the same file is used in both extensions.
    Any website could make such a link, so everything is checked here, and a link never starts a Run or Arm, never turns
-   on the disclaimer opt-in and never carries personal data. */
+   on the disclaimer opt-in and never carries personal data. Only a window that the user linked (app-run.js) is started by
+   the app, through `command`. */
 (function(root){
   'use strict';
   const APP='https://rail.freebangla.com/',MAX_LENGTH=6000,MAX_AGE_MS=24*3600000;
@@ -20,6 +21,9 @@
   function settings(address,now,lastAt){
     const d=part(address,'rar');
     if(!d||!Number.isFinite(d.at)||d.at===lastAt||now-d.at>MAX_AGE_MS||d.at-now>600000)return null;
+    return clean(d);
+  }
+  function clean(d){
     const count=Number.isInteger(d.count)&&d.count>=1&&d.count<=4?d.count:2;
     const train=TRAIN.test(String(d.train??''))?String(d.train):'';
     const release=d.release&&DATE.test(d.release.date)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(d.release.time)?{date:d.release.date,time:d.release.time}:null;
@@ -37,6 +41,16 @@
       pairSplit:d.pairs===true,lane:Array.isArray(d.lane)&&[2,3,4].includes(d.lane[1])&&Number.isInteger(d.lane[0])&&d.lane[0]>=0&&d.lane[0]<d.lane[1]?{index:d.lane[0],of:d.lane[1]}:null
     };
   }
+  /* A Run sent by the app to a linked window: the same checked settings plus the journey, which no page has opened yet. */
+  const sigOf=(trainId,trip)=>[trainId,trip?.from,trip?.to,trip?.date,trip?.className].join('|');
+  function command(c,now){
+    const trip=journey(c?.trip),className=String(c?.trip?.className||'');
+    if(!trip||!CLASS.test(className)||typeof c.id!=='string'||!c.settings||typeof c.settings!=='object')return null;
+    const s=clean({...c.settings,at:now});if(!s.trainId)return null;
+    const p=Array.isArray(c.place)&&[1,2,3,4].includes(c.place[1])&&Number.isInteger(c.place[0])&&c.place[0]>=0&&c.place[0]<c.place[1]?c.place:[0,1];
+    const full={...trip,className};
+    return {id:c.id,releaseAt:Number.isFinite(c.releaseAt)?c.releaseAt:null,place:{index:p[0],of:p[1]},settings:s,trip:full,sig:sigOf(s.trainId,full)};
+  }
   // The saved preferences with the app's choices on top. The journey is read again from the page the link opened.
   const base=(s,saved)=>({...saved,appLinkAt:s.at,trip:null,sourceTrip:null,trainId:s.trainId,timeSlot:s.timeSlot||saved.timeSlot,count:s.count,backups:s.backups,
     coach:s.coach,coachFirst:s.coachFirst,coachSkip:s.coachSkip,includeExtra:s.includeExtra,autoRetry:s.autoRetry,retryEvery:s.retryEvery,sound:s.sound});
@@ -48,19 +62,24 @@
   const link=(name,data)=>`${APP}#${name}=${encodeURIComponent(JSON.stringify(data))}`;
   const journey=trip=>trip&&STATION.test(String(trip.from))&&STATION.test(String(trip.to))&&DATE.test(String(trip.date))?{from:trip.from,to:trip.to,date:trip.date}:null;
   /* The held seats at checkout: train, coach, seat labels and journey only. Null when something needed is unknown. */
-  function resultLink({actual,expected,mismatch},now){
-    const a=actual||{},e=mismatch?{}:expected||{}; // when the site shows something else than the Run chose, only the site counts
+  const seatsOf=(a,e)=>[...new Set((a.seats?.length?a.seats:e.seats||[]).map(String))].filter(s=>/^[A-Z][A-Z0-9_]*-\d{1,3}$/.test(s)).slice(0,4);
+  const coachOf=(coach,seats)=>COACH.test(coach)?coach:seats[0].split('-')[0];
+  const known=({actual,expected,mismatch})=>[actual||{},mismatch?{}:expected||{}]; // when the site shows something else than the Run chose, only the site counts
+  // Coach and seat labels alone, for the status of a linked window.
+  function held(checkout){const [a,e]=known(checkout),seats=seatsOf(a,e);return seats.length?{coach:coachOf(String(a.coach||e.coach||''),seats),seats}:null;}
+  function resultLink(checkout,now){
+    const [a,e]=known(checkout);
     const trip=journey(a.trip)||journey(e.trip),trainId=String(a.trainId||e.trainId||''),coach=String(a.coach||e.coach||''),className=String(a.className||e.className||'');
-    const seats=[...new Set((a.seats?.length?a.seats:e.seats||[]).map(String))].filter(s=>/^[A-Z][A-Z0-9_]*-\d{1,3}$/.test(s)).slice(0,4);
+    const seats=seatsOf(a,e);
     if(!trip||!TRAIN.test(trainId)||!CLASS.test(className)||!seats.length)return null;
-    return link('result',{v:1,at:now,train:trainId,cls:className,coach:COACH.test(coach)?coach:seats[0].split('-')[0],seats,...trip});
+    return link('result',{v:1,at:now,train:trainId,cls:className,coach:coachOf(coach,seats),seats,...trip});
   }
   /* Seat counts that the search page shows: rows of [train, class, online seats]. */
   function countsLink(trip,rows,now){
     const j=journey(trip),list=rows.filter(r=>TRAIN.test(String(r[0]))&&CLASS.test(String(r[1]))&&Number.isInteger(r[2])&&r[2]>=0&&r[2]<=2000).slice(0,60);
     return j&&list.length?link('seats',{v:1,at:now,...j,rows:list.map(r=>[String(r[0]),r[1],r[2]])}):null;
   }
-  const api={settings,forPro,forAssist,resultLink,countsLink};
+  const api={settings,command,sigOf,held,forPro,forAssist,resultLink,countsLink};
   root.RRAppLink=api;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
